@@ -8,11 +8,12 @@ import { PLAYER_HALF, WALK_SPEED, type GameEngine } from '@/lib/game/engine'
 import type { EquippedGear } from '@/lib/shop/catalog'
 import { BackpackGear, HeadGear, HeldWeapon, NecklaceGear, WingsGear } from './AvatarGear'
 import { useClassicBreak, type BreakPiece, type BuiltBreak } from './ClassicBreak'
+import { MinecraftAvatar } from './MinecraftAvatar'
 
 export const GIRL_URL = '/roblox/models/bacon-girl.glb'
 export const BOY_URL = '/roblox/models/bacon-boy/scene.gltf'
 
-type ClassicKind = 'boy' | 'girl'
+type ClassicKind = 'boy' | 'girl' | 'minecraft'
 
 function prepareModel(root: THREE.Object3D) {
   root.traverse((o) => {
@@ -30,11 +31,16 @@ export function ClassicAvatar({
   engine,
   kind,
   equipped = {},
+  minecraftSkinUrl = null,
 }: {
   engine: GameEngine
   kind: ClassicKind
   equipped?: EquippedGear
+  minecraftSkinUrl?: string | null
 }) {
+  if (kind === 'minecraft') {
+    return <MinecraftAvatar engine={engine} equipped={equipped} skinUrl={minecraftSkinUrl} />
+  }
   return kind === 'girl' ? <GirlAvatar engine={engine} equipped={equipped} /> : <BoyAvatar engine={engine} equipped={equipped} />
 }
 

@@ -40,14 +40,14 @@ export function TouchControls({ engine }: { engine: GameEngine }) {
 
   return (
     <div
-      className="absolute inset-x-0 bottom-0 z-10 flex items-end justify-between p-5 sm:p-7 short:p-3"
-      style={{ touchAction: 'none' }}
+      className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-between p-5 sm:p-7 short:p-3"
     >
       <div
         ref={baseRef}
         role="group"
         aria-label="Joystick de movimiento"
-        className="relative h-32 w-32 rounded-full border-2 border-paper/40 bg-ink/25 shadow-inner backdrop-blur-sm touch-none short:h-28 short:w-28"
+        className="pointer-events-auto relative h-32 w-32 rounded-full border-2 border-paper/40 bg-ink/25 shadow-inner backdrop-blur-sm touch-none short:h-28 short:w-28"
+        style={{ touchAction: 'none' }}
         onPointerDown={(e) => {
           activeId.current = e.pointerId
           e.currentTarget.setPointerCapture(e.pointerId)
@@ -66,7 +66,7 @@ export function TouchControls({ engine }: { engine: GameEngine }) {
         />
       </div>
 
-      <div className="flex flex-col items-center gap-3 short:gap-2">
+      <div className="pointer-events-auto flex flex-col items-center gap-3 short:gap-2">
         <button
           type="button"
           aria-label="Desprender piezas"

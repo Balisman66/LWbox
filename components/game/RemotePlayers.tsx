@@ -311,6 +311,15 @@ export function RemotePlayers({
         accent: std('#f3d4ba', 0.52),
         eye: std('#1b1b1f', 0.3),
       },
+      minecraft: {
+        skin: std('#e4b082', 0.72),
+        torso: std('#f4f4f6', 0.72),
+        arm: std('#141418', 0.72),
+        leg: std('#121216', 0.75),
+        hair: std('#6f5236', 0.72),
+        accent: std('#24d8ff', 0.45),
+        eye: std('#24d8ff', 0.3),
+      },
     }
   }, [])
 

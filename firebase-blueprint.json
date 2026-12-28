@@ -30,7 +30,7 @@
         "character": {
           "type": "string",
           "description": "Selected base avatar archetype.",
-          "enum": ["emo", "boy", "girl"]
+          "enum": ["emo", "boy", "girl", "minecraft"]
         },
         "photoUrl": {
           "type": "string",
@@ -498,6 +498,50 @@
         "message",
         "createdAt"
       ]
+    },
+    "MinecraftSkin": {
+      "title": "MinecraftSkin",
+      "description": "Owner-private custom Minecraft skin PNG stored as a validated base64 data URL (64x64).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the skin owner (matches document ID).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "skinDataUrl": {
+          "type": "string",
+          "description": "Normalized 64x64 PNG Minecraft skin encoded as a base64 data URL.",
+          "minLength": 30,
+          "maxLength": 32768,
+          "pattern": "^data:image/png;base64,[A-Za-z0-9+/=]+$"
+        },
+        "fileName": {
+          "type": "string",
+          "description": "Sanitized original PNG filename.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp when the skin record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last skin update."
+        }
+      },
+      "required": [
+        "uid",
+        "skinDataUrl",
+        "fileName",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -548,6 +592,12 @@
         "$ref": "#/entities/ServerAlert"
       },
       "description": "Global marquee alert banners broadcast to all players via /alert command."
+    },
+    "/minecraftSkins/{playerId}": {
+      "schema": {
+        "$ref": "#/entities/MinecraftSkin"
+      },
+      "description": "Owner-private custom 64x64 PNG Minecraft skin data URL keyed by Firebase Auth UID."
     }
   }
 }

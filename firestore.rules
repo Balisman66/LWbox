@@ -160,7 +160,7 @@ service cloud.firestore {
         && data.usernameSet is bool
         && data.isAdmin is bool
         && data.character is string
-        && data.character in ['emo', 'boy', 'girl']
+        && data.character in ['emo', 'boy', 'girl', 'minecraft']
         && data.photoUrl is string
         && data.photoUrl.size() <= 512
         && isValidEquippedMap(data.equipped)
@@ -720,6 +720,59 @@ service cloud.firestore {
       allow update: if false;
 
       allow delete: if isAdmin() && isValidId(alertId);
+    }
+
+    // ---- Custom Minecraft Skins: /minecraftSkins/{playerId} ----
+    function isValidMinecraftSkin(data, ownerUid) {
+      return data.keys().hasAll([
+          'uid',
+          'skinDataUrl',
+          'fileName',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'skinDataUrl',
+          'fileName',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == ownerUid
+        && data.skinDataUrl is string
+        && data.skinDataUrl.size() >= 30
+        && data.skinDataUrl.size() <= 32768
+        && data.skinDataUrl.matches('^data:image/png;base64,[A-Za-z0-9+/=]+$')
+        && data.fileName is string
+        && data.fileName.size() >= 1
+        && data.fileName.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /minecraftSkins/{playerId} {
+      allow get: if isVerified() && isValidId(playerId) && (isOwner(playerId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerified()
+        && isValidId(playerId)
+        && isOwner(playerId)
+        && isValidMinecraftSkin(incoming(), playerId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(playerId)
+        && isOwner(playerId)
+        && isValidMinecraftSkin(incoming(), playerId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['skinDataUrl', 'fileName', 'updatedAt']);
+
+      allow delete: if isValidId(playerId)
+        && ((isVerified() && isOwner(playerId)) || isAdmin());
     }
   }
 }

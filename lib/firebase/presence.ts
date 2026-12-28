@@ -60,7 +60,7 @@ export function applyExpGain(
 }
 
 const UID_PATTERN = /^[a-zA-Z0-9_\-]+$/
-const VALID_CHARACTERS: readonly CharacterId[] = ['emo', 'boy', 'girl']
+const VALID_CHARACTERS: readonly CharacterId[] = ['emo', 'boy', 'girl', 'minecraft']
 
 export interface PlayerSyncState {
   displayName: string

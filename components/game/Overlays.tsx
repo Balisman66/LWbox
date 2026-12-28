@@ -159,7 +159,7 @@ export function MenuOverlay({
               <Chip>Mundo 3D</Chip>
               <Chip>Online con Google</Chip>
               <Chip>Lógica en Lua</Chip>
-              <Chip>3 personajes</Chip>
+              <Chip>4 personajes</Chip>
               <Chip>{totalCoins} manzanas</Chip>
             </div>
 
@@ -232,11 +232,13 @@ export function WinOverlay({
   subtitle,
   engine,
   trophies = 1,
+  onPlayAgain,
 }: {
   title: string
   subtitle: string
   engine: GameEngine
   trophies?: number
+  onPlayAgain: () => void
 }) {
   const snap = engine.snapshot()
   return (
@@ -288,7 +290,7 @@ export function WinOverlay({
 
           <button
             type="button"
-            onClick={() => window.location.reload()}
+            onClick={onPlayAgain}
             className="mt-6 inline-flex w-full items-center justify-center gap-2.5 rounded-2xl border-b-[6px] border-ink/25 bg-gold px-8 py-4 font-display text-xl font-extrabold text-ink shadow-lg transition hover:brightness-105 active:translate-y-0.5 active:border-b-2 short:mt-3 short:py-2.5 short:text-lg"
           >
             <RotateCcw className="h-5 w-5" aria-hidden />

@@ -44,6 +44,8 @@
 			</dict>
 		</dict>
 	</dict>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>LWbox necesita acceso a tus fotos para que puedas importar tu skin PNG de Minecraft.</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

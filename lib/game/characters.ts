@@ -1,4 +1,4 @@
-export type CharacterId = 'emo' | 'boy' | 'girl'
+export type CharacterId = 'emo' | 'boy' | 'girl' | 'minecraft'
 
 export interface CharacterDef {
   id: CharacterId
@@ -29,6 +29,13 @@ export const CHARACTERS: CharacterDef[] = [
     tag: 'Mujer clásica',
     blurb: 'Modelo y textura originales de la clásica Bacon Hair Girl de Roblox. Al desprender, se parte en cabeza, torso, brazos y piernas.',
     portrait: '/roblox/characters/girl.jpg',
+  },
+  {
+    id: 'minecraft',
+    name: 'Minecraft',
+    tag: 'Clásico 64×64',
+    blurb: 'Modelo clásico de Minecraft con tu skin 64×64, capa exterior 3D y animación auténtica de caminar y saltar.',
+    portrait: '/roblox/characters/minecraft.png',
   },
 ]
 

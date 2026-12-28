@@ -34,6 +34,7 @@ interface Props {
   textures: TextureBundle
   apple?: AppleAsset | null
   character: CharacterId
+  minecraftSkinUrl?: string | null
   equipped: EquippedGear
   remotePlayers?: RemotePlayer[]
   localName?: string
@@ -169,6 +170,7 @@ export function Scene({
   textures,
   apple = null,
   character,
+  minecraftSkinUrl = null,
   equipped,
   remotePlayers = [],
   localName = '',
@@ -474,7 +476,14 @@ export function Scene({
       <Suspense fallback={null}>
         <SpawnPad />
         <ClassicHouse />
-        {character !== 'emo' && <ClassicAvatar engine={engine} kind={character} equipped={equipped} />}
+        {character !== 'emo' && (
+          <ClassicAvatar
+            engine={engine}
+            kind={character}
+            equipped={equipped}
+            minecraftSkinUrl={minecraftSkinUrl}
+          />
+        )}
       </Suspense>
       <Trees />
       {character === 'emo' && <Avatar ref={avatar} engine={engine} kit={textures.emo} equipped={equipped} />}

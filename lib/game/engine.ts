@@ -227,6 +227,41 @@ export class GameEngine {
     this.die()
   }
 
+  restartRun() {
+    if (!this.world) return
+    this.won = false
+    this.started = true
+    this.time = 0
+    this.coins = 0
+    this.deaths = 0
+    this.checkpoint = 0
+    this.detached = false
+    this.detachTimer = 0
+    this.boostMult = 1
+    this.boostUntil = 0
+    this.respawn = { x: this.world.spawn.x, y: this.world.spawn.y, z: this.world.spawn.z }
+    this.pos = { x: this.world.spawn.x, y: this.world.spawn.y + PLAYER_HALF.y + 0.06, z: this.world.spawn.z }
+    this.vel = { x: 0, y: 0, z: 0 }
+    this.grounded = false
+    this.groundPart = null
+    this.yaw = 0
+    this.facing = Math.PI
+    this.targetFacing = Math.PI
+    this.resetInput()
+    for (const part of this.parts) {
+      part.collected = false
+      part.collectedAt = -1
+      part.attract = false
+      part.attractSpeed = 0
+      part.inside = false
+      part.padCooldown = 0
+      part.pos.x = part.def.x
+      part.pos.y = part.def.y
+      part.pos.z = part.def.z
+    }
+    this.world.start()
+  }
+
   applyCombatKill(silentToast = false) {
     if (!this.started || this.won || this.immortal) return
     this.deaths += 1

@@ -94,6 +94,13 @@ import {
   type RobuxDropRecord,
   type ServerAlertRecord,
 } from '@/lib/firebase/adminChat'
+import {
+  deleteMinecraftSkin,
+  loadMinecraftSkin,
+  renderMinecraftPortraitDataUrl,
+  replaceMinecraftSkin,
+  validateAndNormalizeMinecraftSkinFile,
+} from '@/lib/firebase/minecraftSkin'
 import type { User } from 'firebase/auth'
 
 type Phase = 'loading' | 'ready' | 'error'
@@ -115,6 +122,13 @@ export default function GameClient() {
   const [isPortrait, setIsPortrait] = useState(false)
   const [character, setCharacter] = useState<CharacterId>('emo')
   const [charMenu, setCharMenu] = useState(false)
+  const [customMcSkin, setCustomMcSkin] = useState<{
+    dataUrl: string
+    portraitUrl: string
+    fileName: string
+  } | null>(null)
+  const [mcSkinBusy, setMcSkinBusy] = useState(false)
+  const [mcSkinError, setMcSkinError] = useState<string | null>(null)
   const [onlineMode, setOnlineMode] = useState(false)
   const [onlineJoining, setOnlineJoining] = useState(false)
   const [onlineError, setOnlineError] = useState<string | null>(null)
@@ -332,6 +346,39 @@ export default function GameClient() {
     return () => {
       active = false
       unsubWallet()
+    }
+  }, [authReady, user])
+
+  // Restore saved custom Minecraft skin from Firebase when verified Google user is signed in
+  useEffect(() => {
+    if (!authReady) return
+    if (!user?.emailVerified) {
+      setCustomMcSkin(null)
+      setMcSkinError(null)
+      return
+    }
+    let active = true
+    ;(async () => {
+      try {
+        const record = await loadMinecraftSkin(user.uid)
+        if (!active) return
+        if (!record) {
+          setCustomMcSkin(null)
+          return
+        }
+        const portraitUrl = await renderMinecraftPortraitDataUrl(record.skinDataUrl)
+        if (!active) return
+        setCustomMcSkin({
+          dataUrl: record.skinDataUrl,
+          portraitUrl,
+          fileName: record.fileName,
+        })
+      } catch {
+        // Keep default Minecraft skin if rules are not deployed or transient read fails
+      }
+    })()
+    return () => {
+      active = false
     }
   }, [authReady, user])
 
@@ -1305,6 +1352,8 @@ export default function GameClient() {
     invisibleRef.current = false
     setCommandsEnabled(false)
     commandsEnabledRef.current = false
+    setCustomMcSkin(null)
+    setMcSkinError(null)
     if (engineRef.current) {
       engineRef.current.flying = false
       engineRef.current.invisible = false
@@ -1778,14 +1827,78 @@ export default function GameClient() {
     engineRef.current?.resetInput()
     setShopOpen(false)
     setAdminOpen(false)
+    setMcSkinError(null)
     setCharMenu(true)
   }, [])
 
-  const closeCharacterMenu = useCallback(() => setCharMenu(false), [])
+  const closeCharacterMenu = useCallback(() => {
+    setMcSkinError(null)
+    setCharMenu(false)
+  }, [])
   const selectCharacter = useCallback((id: CharacterId) => setCharacter(id), [])
 
+  const handleImportMinecraftSkin = useCallback(async (file: File) => {
+    const u = userRef.current
+    if (!u?.emailVerified) {
+      setMcSkinError('Inicia sesión con tu cuenta de Google para importar y guardar tu skin.')
+      return
+    }
+    setMcSkinBusy(true)
+    setMcSkinError(null)
+    try {
+      const normalized = await validateAndNormalizeMinecraftSkinFile(file)
+      await replaceMinecraftSkin(u, normalized.dataUrl, normalized.fileName)
+      setCustomMcSkin({
+        dataUrl: normalized.dataUrl,
+        portraitUrl: normalized.portraitUrl,
+        fileName: normalized.fileName,
+      })
+      setCharacter('minecraft')
+      characterRef.current = 'minecraft'
+      playSfx('equip')
+      setToast({ text: 'Skin de Minecraft guardada en Firebase', id: ++toastId.current })
+    } catch (err) {
+      const rawMsg = err instanceof Error ? err.message : 'No se pudo importar la skin.'
+      const friendly = rawMsg.includes('permission-denied') || rawMsg.includes('Missing or insufficient permissions')
+        ? 'Permiso denegado en Firebase. Publica las nuevas reglas de Firestore.'
+        : rawMsg
+      setMcSkinError(friendly)
+    } finally {
+      setMcSkinBusy(false)
+    }
+  }, [])
+
+  const handleDeleteMinecraftSkin = useCallback(async () => {
+    const u = userRef.current
+    if (!u?.emailVerified) {
+      setMcSkinError('Inicia sesión con tu cuenta de Google para borrar tu skin.')
+      return
+    }
+    setMcSkinBusy(true)
+    setMcSkinError(null)
+    try {
+      await deleteMinecraftSkin(u)
+      setCustomMcSkin(null)
+      playSfx('equip')
+      setToast({ text: 'Skin borrada. Se restauró la skin default', id: ++toastId.current })
+    } catch (err) {
+      const rawMsg = err instanceof Error ? err.message : 'No se pudo borrar la skin.'
+      const friendly = rawMsg.includes('permission-denied') || rawMsg.includes('Missing or insufficient permissions')
+        ? 'Permiso denegado en Firebase. Publica las nuevas reglas de Firestore.'
+        : rawMsg
+      setMcSkinError(friendly)
+    } finally {
+      setMcSkinBusy(false)
+    }
+  }, [])
+
   const engine = engineRef.current
-  const fallbackPortrait = character === 'emo' ? (textures?.faceUrl ?? '') : characterById(character).portrait
+  const fallbackPortrait =
+    character === 'emo'
+      ? (textures?.faceUrl ?? '')
+      : character === 'minecraft' && customMcSkin?.portraitUrl
+        ? customMcSkin.portraitUrl
+        : characterById(character).portrait
   const googlePhoto = onlineMode && user ? sanitizePhotoUrl(user.photoURL) : ''
   const portrait = googlePhoto || fallbackPortrait
   const verifiedAdmin = isAdminUser(user)
@@ -1820,6 +1933,7 @@ export default function GameClient() {
               textures={textures}
               apple={appleAsset}
               character={character}
+              minecraftSkinUrl={customMcSkin?.dataUrl ?? null}
               equipped={equipped}
               remotePlayers={otherPlayers}
               localName={overheadName}
@@ -1943,7 +2057,22 @@ export default function GameClient() {
       )}
 
       {phase === 'ready' && engine && charMenu && (
-        <CharacterMenu character={character} onSelect={selectCharacter} onClose={closeCharacterMenu} />
+        <CharacterMenu
+          character={character}
+          onSelect={selectCharacter}
+          onClose={closeCharacterMenu}
+          customSkinPortrait={customMcSkin?.portraitUrl ?? null}
+          hasCustomSkin={Boolean(customMcSkin)}
+          skinBusy={mcSkinBusy}
+          skinError={mcSkinError}
+          skinSignedIn={Boolean(user?.emailVerified)}
+          onImportMinecraftSkin={(file) => void handleImportMinecraftSkin(file)}
+          onDeleteMinecraftSkin={() => void handleDeleteMinecraftSkin()}
+          onRequestSignIn={() => {
+            setCharMenu(false)
+            void playOnline()
+          }}
+        />
       )}
 
       {phase === 'ready' && shopOpen && (
@@ -2004,6 +2133,13 @@ export default function GameClient() {
           subtitle={win.subtitle}
           engine={engine}
           trophies={trophies}
+          onPlayAgain={() => {
+            engine.restartRun()
+            setWin(null)
+            setHp(100)
+            hpRef.current = 100
+            setToast({ text: '¡Nueva vuelta! De vuelta al inicio del parkour', id: ++toastId.current })
+          }}
         />
       )}
 
