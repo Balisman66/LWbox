@@ -1,1 +1,147 @@
+name: Build iOS IPA
 
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install web dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --legacy-peer-deps
+          else
+            npm install --legacy-peer-deps
+          fi
+
+      - name: Export static Next.js game bundle
+        env:
+          NODE_ENV: "production"
+          NEXT_EXPORT: "1"
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          npm run build
+          test -f out/index.html
+
+      - name: Copy exported game into iOS bundle
+        run: |
+          rm -rf ios/App/web
+          mkdir -p ios/App/web
+          cp -R out/. ios/App/web/
+
+      - name: Generate AppIcon and LaunchScreen assets from root icon.png
+        run: |
+          test -f icon.png
+          mkdir -p ios/App/Assets.xcassets/AppIcon.appiconset
+          mkdir -p ios/App/Assets.xcassets/LaunchBg.colorset
+
+          cat > ios/App/Assets.xcassets/Contents.json <<'EOF'
+          {
+            "info": {
+              "author": "xcode",
+              "version": 1
+            }
+          }
+          EOF
+
+          # Ensure 1024x1024 opaque RGB PNG for App Store / iOS icon requirements
+          sips -s format png -z 1024 1024 icon.png --out ios/App/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+
+          cat > ios/App/Assets.xcassets/AppIcon.appiconset/Contents.json <<'EOF'
+          {
+            "images": [
+              {
+                "filename": "icon-1024.png",
+                "idiom": "universal",
+                "platform": "ios",
+                "size": "1024x1024"
+              }
+            ],
+            "info": {
+              "author": "xcode",
+              "version": 1
+            }
+          }
+          EOF
+
+          # Launch screen background color matching game sky (#5fb4ee)
+          cat > ios/App/Assets.xcassets/LaunchBg.colorset/Contents.json <<'EOF'
+          {
+            "colors": [
+              {
+                "color": {
+                  "color-space": "srgb",
+                  "components": {
+                    "alpha": "1.000",
+                    "blue": "0.933",
+                    "green": "0.706",
+                    "red": "0.373"
+                  }
+                },
+                "idiom": "universal"
+              }
+            ],
+            "info": {
+              "author": "xcode",
+              "version": 1
+            }
+          }
+          EOF
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate --spec project.yml
+
+      - name: Build native iOS Release app (arm64, unsigned)
+        run: |
+          xcodebuild \
+            -project ios/LWbox.xcodeproj \
+            -scheme LWbox \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath ios/build \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Package LWbox.ipa
+        run: |
+          rm -rf build-ipa
+          mkdir -p build-ipa/Payload
+          cp -R ios/build/Build/Products/Release-iphoneos/LWbox.app build-ipa/Payload/LWbox.app
+          cd build-ipa
+          zip -r -y ../LWbox.ipa Payload
+          ls -lh ../LWbox.ipa
+
+      - name: Upload LWbox.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LWbox-ios-ipa
+          path: LWbox.ipa
+          if-no-files-found: error

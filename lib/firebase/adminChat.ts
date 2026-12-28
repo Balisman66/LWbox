@@ -75,6 +75,19 @@ export interface RandomDropSpot {
   zone: string
 }
 
+const HOUSE_CENTERS: readonly [number, number][] = [
+  [-26, 24],
+  [84, 32],
+  [-92, 72],
+  [-66, 140],
+  [18, 146],
+  [92, 120],
+]
+
+function isInsideAnyHouse(x: number, z: number, pad = 11.5): boolean {
+  return HOUSE_CENTERS.some(([hx, hz]) => Math.abs(x - hx) <= pad && Math.abs(z - hz) <= pad)
+}
+
 const SAFE_DROP_ZONES: readonly {
   minX: number
   maxX: number
@@ -83,8 +96,7 @@ const SAFE_DROP_ZONES: readonly {
   groundY: number
   zone: string
 }[] = [
-  { minX: -12, maxX: 35, minZ: -26, maxZ: 42, groundY: 0.4, zone: 'Baseplate' },
-  { minX: -36, maxX: -12, minZ: -26, maxZ: 8, groundY: 0.4, zone: 'Baseplate West' },
+  { minX: -124, maxX: 124, minZ: -38, maxZ: 168, groundY: 0.4, zone: 'Baseplate' },
   { minX: -4, maxX: 4, minZ: -63, maxZ: -55, groundY: 6.4, zone: 'Lava Start' },
   { minX: -2.2, maxX: 2.2, minZ: -80.5, maxZ: -76.5, groundY: 6.0, zone: 'Lava Island' },
   { minX: -4.5, maxX: 4.5, minZ: -100, maxZ: -92, groundY: 6.4, zone: 'Checkpoint 1' },
@@ -97,22 +109,63 @@ const SAFE_DROP_ZONES: readonly {
   { minX: -8, maxX: 8, minZ: -244, maxZ: -232, groundY: 12.4, zone: 'Trophy Plaza' },
 ]
 
+const NEAR_DROP_MIN_DIST = 5
+const NEAR_DROP_MAX_DIST = 12
+
 export function pickRandomFarSpot(px: number, py: number, pz: number): RandomDropSpot {
+  const sameLevelZones = SAFE_DROP_ZONES.filter((z) => Math.abs(z.groundY - py) <= 8)
+
+  // Try ring samples 5 to 12 studs (feet) around the target player on the same safe level
   const candidates: RandomDropSpot[] = []
-  for (let i = 0; i < 36; i++) {
-    const z = SAFE_DROP_ZONES[Math.floor(Math.random() * SAFE_DROP_ZONES.length)]
-    const x = Math.round((z.minX + Math.random() * (z.maxX - z.minX)) * 10) / 10
-    const rz = Math.round((z.minZ + Math.random() * (z.maxZ - z.minZ)) * 10) / 10
-    // Keep away from classic house collider (-37..-15, 13..35)
-    if (x >= -37 && x <= -15 && rz >= 13 && rz <= 35) continue
-    candidates.push({ x, y: z.groundY, z: rz, zone: z.zone })
+  for (let i = 0; i < 64; i++) {
+    const angle = Math.random() * Math.PI * 2
+    const dist = NEAR_DROP_MIN_DIST + Math.random() * (NEAR_DROP_MAX_DIST - NEAR_DROP_MIN_DIST)
+    const x = Math.round((px + Math.cos(angle) * dist) * 10) / 10
+    const rz = Math.round((pz + Math.sin(angle) * dist) * 10) / 10
+    if (isInsideAnyHouse(x, rz)) continue
+
+    const match = sameLevelZones.find((z) => x >= z.minX && x <= z.maxX && rz >= z.minZ && rz <= z.maxZ)
+    if (match) {
+      candidates.push({ x, y: match.groundY, z: rz, zone: match.zone })
+    }
   }
-  const far = candidates.filter((c) => Math.hypot(c.x - px, c.z - pz) >= 28)
-  if (far.length > 0) {
-    return far[Math.floor(Math.random() * far.length)]
+  if (candidates.length > 0) {
+    return candidates[Math.floor(Math.random() * candidates.length)]
   }
-  candidates.sort((a, b) => Math.hypot(b.x - px, b.z - pz) - Math.hypot(a.x - px, a.z - pz))
-  return candidates[0] ?? { x: 28, y: 0.4, z: -20, zone: 'Baseplate' }
+
+  // Fallback for narrow bridges/platforms: stay within 5-16 studs inside the nearest safe zone
+  const nearestZone = [...(sameLevelZones.length ? sameLevelZones : SAFE_DROP_ZONES)].sort((a, b) => {
+    const ax = Math.max(a.minX, Math.min(a.maxX, px))
+    const az = Math.max(a.minZ, Math.min(a.maxZ, pz))
+    const bx = Math.max(b.minX, Math.min(b.maxX, px))
+    const bz = Math.max(b.minZ, Math.min(b.maxZ, pz))
+    return Math.hypot(ax - px, az - pz) - Math.hypot(bx - px, bz - pz)
+  })[0]
+
+  if (nearestZone) {
+    for (let i = 0; i < 36; i++) {
+      const rx = nearestZone.minX + Math.random() * (nearestZone.maxX - nearestZone.minX)
+      const rz = nearestZone.minZ + Math.random() * (nearestZone.maxZ - nearestZone.minZ)
+      const d = Math.hypot(rx - px, rz - pz)
+      if (d >= NEAR_DROP_MIN_DIST && d <= 16 && !isInsideAnyHouse(rx, rz)) {
+        return {
+          x: Math.round(rx * 10) / 10,
+          y: nearestZone.groundY,
+          z: Math.round(rz * 10) / 10,
+          zone: nearestZone.zone,
+        }
+      }
+    }
+  }
+
+  // Final guarantee: 6 studs near the player, outside house colliders
+  const safeAngle = Math.random() * Math.PI * 2
+  const fx = Math.round(Math.max(-124, Math.min(124, px + Math.cos(safeAngle) * 6)) * 10) / 10
+  const fz = Math.round(Math.max(-38, Math.min(168, pz + Math.sin(safeAngle) * 6)) * 10) / 10
+  if (!isInsideAnyHouse(fx, fz)) {
+    return { x: fx, y: Math.max(0.4, py - 2.2), z: fz, zone: 'Nearby' }
+  }
+  return { x: Math.round((px + 6) * 10) / 10, y: Math.max(0.4, py - 2.2), z: Math.round(pz * 10) / 10, zone: 'Nearby' }
 }
 
 export interface ChatMessageRecord {

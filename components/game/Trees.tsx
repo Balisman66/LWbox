@@ -3,6 +3,7 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { CLASSIC_HOUSES } from './ClassicScenery'
 
 // Islas flotantes con cesped (deben coincidir con la seccion 8 de public/lua/world.lua)
 export const ISLANDS = [
@@ -30,6 +31,30 @@ const GROUND_TREES: [number, number, number][] = [
   [-8.8, 12, -232.2],
   [8.8, 12, -232.2],
 ]
+
+// Genera arboles adicionales repartidos por todo el suelo ampliado (260x220)
+function generateExtraBaseplateTrees(): [number, number, number][] {
+  const r = rng(948271)
+  const extra: [number, number, number][] = []
+  const placed: [number, number][] = GROUND_TREES.filter(([, y]) => y === 0).map(([x, , z]) => [x, z])
+  const targetCount = 62
+
+  for (let attempt = 0; attempt < 1800 && extra.length < targetCount; attempt++) {
+    const x = Math.round((-122 + r() * 244) * 10) / 10
+    const z = Math.round((-38 + r() * 206) * 10) / 10
+
+    // Despejar plaza de spawn, farolas y arranque del obby
+    if (Math.abs(x) < 18 && z < 32) continue
+    // Despejar las 6 casas clasicas con margen generoso para las copas
+    if (CLASSIC_HOUSES.some(({ position: [hx, , hz] }) => Math.abs(x - hx) < 16.5 && Math.abs(z - hz) < 16.5)) continue
+    // Separacion minima entre arboles para explorar con libertad
+    if (placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < 12.5)) continue
+
+    placed.push([x, z])
+    extra.push([x, 0, z])
+  }
+  return extra
+}
 
 const LEAF_COLORS = ['#3ba65c', '#2f9152', '#48bb6c', '#2b854d']
 
@@ -64,7 +89,8 @@ function build(): TreeBuild {
   const out: TreeBuild = { trunks: [], blobs: [], bushes: [], rocks: [] }
   const sites: { x: number; y: number; z: number; trees: number; sx: number; sz: number; decor: boolean }[] = []
   for (const isl of ISLANDS) sites.push({ x: isl.x, y: isl.top, z: isl.z, trees: isl.trees, sx: isl.sx, sz: isl.sz, decor: true })
-  for (const [x, y, z] of GROUND_TREES) sites.push({ x, y, z, trees: 1, sx: 0, sz: 0, decor: false })
+  const allGroundTrees = [...GROUND_TREES, ...generateExtraBaseplateTrees()]
+  for (const [x, y, z] of allGroundTrees) sites.push({ x, y, z, trees: 1, sx: 0, sz: 0, decor: false })
 
   for (const site of sites) {
     const placed: [number, number][] = []
@@ -151,7 +177,7 @@ function build(): TreeBuild {
         })
       }
     } else {
-      // una roca junto a los arboles de la baseplate
+      // una roca y ocasionalmente un arbusto junto a los arboles del suelo
       out.rocks.push({
         x: site.x + (r() - 0.5) * 3.5,
         y: site.y + 0.3,
@@ -161,6 +187,21 @@ function build(): TreeBuild {
         sz: 0.7 + r() * 0.4,
         color: '#8d97a3',
       })
+      if (site.y === 0 && r() > 0.45) {
+        const a = r() * Math.PI * 2
+        const d = 1.8 + r() * 1.4
+        const s = 0.55 + r() * 0.45
+        out.bushes.push({
+          x: site.x + Math.cos(a) * d,
+          y: site.y + s * 0.45,
+          z: site.z + Math.sin(a) * d,
+          s: s * 1.6,
+          sy: s,
+          color: LEAF_COLORS[Math.floor(r() * LEAF_COLORS.length)],
+          phase: r() * 6.28,
+          amp: 0.004,
+        })
+      }
     }
   }
   return out

@@ -30,7 +30,8 @@ export function CombatOverlay({
   onShoot: () => void
   onReload: () => void
 }) {
-  const showCombatHud = Boolean(weapon) || hp < 100 || kills > 0 || immortal
+  const showHpBar = !immortal && (Boolean(weapon) || hp < 100 || kills > 0)
+  const showCombatHud = Boolean(weapon) || kills > 0 || showHpBar
 
   return (
     <>
@@ -84,35 +85,23 @@ export function CombatOverlay({
             </div>
           )}
 
-          {/* HP bar */}
-          <div
-            className={`w-44 overflow-hidden rounded-xl border p-1.5 shadow-xl ${
-              immortal
-                ? 'border-sky-400/60 bg-[#0d192b]/95'
-                : 'border-white/15 bg-[#121622]/92'
-            }`}
-          >
-            <div className="mb-1 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wide text-white/80">
-              <span>{immortal ? 'ADMIN' : 'HP'}</span>
-              <span className={immortal ? 'text-sky-300' : ''}>
-                {immortal ? '∞ IMMORTAL' : `${Math.max(0, Math.round(hp))}/100`}
-              </span>
+          {/* HP bar (non-admin only; admin immortal bar lives under top-right HUD) */}
+          {showHpBar && (
+            <div className="w-44 overflow-hidden rounded-xl border border-white/15 bg-[#121622]/92 p-1.5 shadow-xl">
+              <div className="mb-1 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wide text-white/80">
+                <span>HP</span>
+                <span>{Math.max(0, Math.round(hp))}/100</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+                <div
+                  className={`h-full transition-all duration-150 ${
+                    hp > 50 ? 'bg-emerald-400' : hp > 25 ? 'bg-amber-400' : 'bg-rose-500'
+                  }`}
+                  style={{ width: `${Math.max(0, Math.min(100, hp))}%` }}
+                />
+              </div>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
-              <div
-                className={`h-full transition-all duration-150 ${
-                  immortal
-                    ? 'bg-gradient-to-r from-sky-400 via-cyan-300 to-sky-500'
-                    : hp > 50
-                      ? 'bg-emerald-400'
-                      : hp > 25
-                        ? 'bg-amber-400'
-                        : 'bg-rose-500'
-                }`}
-                style={{ width: immortal ? '100%' : `${Math.max(0, Math.min(100, hp))}%` }}
-              />
-            </div>
-          </div>
+          )}
 
           {/* Equipped Weapon card */}
           {weapon && weapon.weapon && (

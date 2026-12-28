@@ -48,11 +48,22 @@ end
 -- 0. Baseplate, spawn y farolas
 ------------------------------------------------------------------------
 spawn(0, 0.18, 10)
-block(0, -1, 8, 84, 2, 84, C.gray, { studs = true })
+-- Baseplate ampliado (260x220): x de -130 a +130, z de -44 a +176 (top y = 0)
+block(0, -1, 66, 260, 2, 220, C.gray, { studs = true })
 -- Placa SpawnLocation real (modelo en SpawnPad.tsx): collider invisible de 12x12 con la cara a y = 0.16
 block(0, 0.08, 10, 12, 0.16, 12, C.gray, { collide = true, transparency = 0, studs = false })
--- Casa clasica de Roblox (modelo en ClassicHouse.tsx): collider invisible para no atravesarla
-block(-26, 10, 24, 20.6, 20, 20.6, C.gray, { collide = true, transparency = 0, studs = false })
+-- Casas clasicas de Roblox (modelos en ClassicScenery.tsx): colliders invisibles para no atravesarlas
+local houses = {
+  { -26, 24 },   -- Original junto al spawn
+  { 84, 32 },    -- Este
+  { -92, 72 },   -- Oeste lejana
+  { -66, 140 },  -- Suroeste lejana
+  { 18, 146 },   -- Sur lejana
+  { 92, 120 },   -- Sureste lejana
+}
+for _, h in ipairs(houses) do
+  block(h[1], 10, h[2], 20.6, 20, 20.6, C.gray, { collide = true, transparency = 0, studs = false })
+end
 
 for _, lz in ipairs({ 18, 2 }) do
   for _, lx in ipairs({ -11, 11 }) do

@@ -295,7 +295,7 @@ export function AdminMenu({
                       className="inline-flex items-center gap-1.5 rounded-xl border border-yellow-300/60 bg-slate-950/75 px-3.5 py-2 font-display text-xs font-extrabold text-yellow-200 shadow transition hover:bg-yellow-500/20 active:scale-95 disabled:opacity-50"
                     >
                       <Compass className="h-4 w-4 text-yellow-300" aria-hidden />
-                      Drop 1 Random Coin (Far)
+                      Drop 1 Random Coin (5–12 ft)
                     </button>
                   </div>
                 </div>

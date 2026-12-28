@@ -1505,8 +1505,9 @@ export default function GameClient() {
           valuePerCoin,
         })
         playSfx('win')
+        const dropDist = Math.round(Math.hypot(spot.x - px, spot.z - pz))
         setToast({
-          text: `Dropped 1 coin far away (${spot.zone})! Go find it!`,
+          text: `Dropped 1 coin nearby (~${dropDist} ft · ${spot.zone})!`,
           id: ++toastId.current,
         })
       } catch (err) {
@@ -1850,6 +1851,7 @@ export default function GameClient() {
           exp={exp}
           expNeeded={expNeededForLevel(level)}
           trophies={trophies}
+          immortal={verifiedAdmin}
           onOpenShop={openShop}
           onOpenAdmin={verifiedAdmin ? openAdmin : undefined}
         />

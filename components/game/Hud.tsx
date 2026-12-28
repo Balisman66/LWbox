@@ -23,6 +23,7 @@ export function Hud({
   exp = 0,
   expNeeded = 100,
   trophies = 0,
+  immortal = false,
   onOpenShop,
   onOpenAdmin,
 }: {
@@ -36,6 +37,7 @@ export function Hud({
   exp?: number
   expNeeded?: number
   trophies?: number
+  immortal?: boolean
   onOpenShop?: () => void
   onOpenAdmin?: () => void
 }) {
@@ -150,6 +152,18 @@ export function Hud({
               ))}
             </div>
           </div>
+
+          {immortal && (
+            <div className="w-full overflow-hidden rounded-xl border border-sky-400/60 bg-[#0d192b]/95 px-2.5 py-1.5 shadow-xl backdrop-blur-sm short:px-2 short:py-1">
+              <div className="mb-1 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wide text-white/80 short:mb-0.5 short:text-[9px]">
+                <span>ADMIN</span>
+                <span className="text-sky-300">∞ IMMORTAL</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-white/10 short:h-1.5">
+                <div className="h-full w-full bg-gradient-to-r from-sky-400 via-cyan-300 to-sky-500" />
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

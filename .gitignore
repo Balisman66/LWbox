@@ -25,3 +25,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# iOS generated build outputs
+/ios/App/web/
+/ios/App/Assets.xcassets/
+/ios/LWbox.xcodeproj/
+/ios/build/
+/build-ipa/
+/*.ipa
