@@ -1,0 +1,37 @@
+export type CharacterId = 'emo' | 'boy' | 'girl'
+
+export interface CharacterDef {
+  id: CharacterId
+  name: string
+  tag: string
+  blurb: string
+  portrait: string
+}
+
+export const CHARACTERS: CharacterDef[] = [
+  {
+    id: 'emo',
+    name: 'Emo R6',
+    tag: 'Original',
+    blurb: 'Avatar emo con piezas desprendibles (tecla B).',
+    portrait: '/roblox/characters/emo.jpg',
+  },
+  {
+    id: 'boy',
+    name: 'Bacon Hair',
+    tag: 'Hombre clásico',
+    blurb: 'Modelo y textura originales del clásico Bacon Hair de Roblox. Al desprender, se parte en cabeza, pelo, torso, brazos y piernas.',
+    portrait: '/roblox/characters/boy.jpg',
+  },
+  {
+    id: 'girl',
+    name: 'Bacon Hair Girl',
+    tag: 'Mujer clásica',
+    blurb: 'Modelo y textura originales de la clásica Bacon Hair Girl de Roblox. Al desprender, se parte en cabeza, torso, brazos y piernas.',
+    portrait: '/roblox/characters/girl.jpg',
+  },
+]
+
+export function characterById(id: CharacterId): CharacterDef {
+  return CHARACTERS.find((c) => c.id === id) ?? CHARACTERS[0]
+}

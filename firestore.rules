@@ -1,0 +1,725 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidItemId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 40
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Bootstrapped verified admin account (cannot be spoofed via unverified email or client payload)
+    function isAdmin() {
+      return isVerified() && request.auth.token.email == 'azulferry8@gmail.com';
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function hasCommandPermission() {
+      return isAdmin()
+        || (
+          isVerified()
+          && exists(/databases/$(database)/documents/players/$(request.auth.uid))
+          && get(/databases/$(database)/documents/players/$(request.auth.uid)).data.get('commandsEnabled', false) == true
+        );
+    }
+
+    function isValidNumberRange(val, minVal, maxVal) {
+      return val is number && val >= minVal && val <= maxVal;
+    }
+
+    function isValidUsername(name) {
+      return name is string
+        && name.size() >= 3
+        && name.size() <= 20
+        && name.matches('^[a-zA-Z0-9_]+$');
+    }
+
+    function isValidSlotValue(m, key) {
+      return !(key in m) || isValidItemId(m[key]);
+    }
+
+    function isValidEquippedMap(m) {
+      return m is map
+        && m.size() <= 12
+        && m.keys().hasOnly([
+          'shirt',
+          'pants',
+          'shoes',
+          'wings',
+          'cap',
+          'backpack',
+          'head',
+          'bracelets',
+          'necklace',
+          'mask',
+          'helmet',
+          'weapon'
+        ])
+        && isValidSlotValue(m, 'shirt')
+        && isValidSlotValue(m, 'pants')
+        && isValidSlotValue(m, 'shoes')
+        && isValidSlotValue(m, 'wings')
+        && isValidSlotValue(m, 'cap')
+        && isValidSlotValue(m, 'backpack')
+        && isValidSlotValue(m, 'head')
+        && isValidSlotValue(m, 'bracelets')
+        && isValidSlotValue(m, 'necklace')
+        && isValidSlotValue(m, 'mask')
+        && isValidSlotValue(m, 'helmet')
+        && isValidSlotValue(m, 'weapon');
+    }
+
+    function isValidPlayerPresence(data, ownerUid) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'usernameSet',
+          'isAdmin',
+          'character',
+          'photoUrl',
+          'equipped',
+          'hp',
+          'kills',
+          'deaths',
+          'x',
+          'y',
+          'z',
+          'facing',
+          'speed',
+          'grounded',
+          'coins',
+          'checkpoint',
+          'zone',
+          'online',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'usernameSet',
+          'isAdmin',
+          'character',
+          'photoUrl',
+          'equipped',
+          'hp',
+          'kills',
+          'deaths',
+          'level',
+          'exp',
+          'trophies',
+          'x',
+          'y',
+          'z',
+          'facing',
+          'speed',
+          'grounded',
+          'coins',
+          'checkpoint',
+          'zone',
+          'commandsEnabled',
+          'invisible',
+          'online',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == ownerUid
+        && isValidUsername(data.displayName)
+        && data.usernameSet is bool
+        && data.isAdmin is bool
+        && data.character is string
+        && data.character in ['emo', 'boy', 'girl']
+        && data.photoUrl is string
+        && data.photoUrl.size() <= 512
+        && isValidEquippedMap(data.equipped)
+        && isValidNumberRange(data.hp, 0, 100)
+        && isValidNumberRange(data.kills, 0, 100000)
+        && isValidNumberRange(data.deaths, 0, 100000)
+        && (!('level' in data) || isValidNumberRange(data.level, 1, 999))
+        && (!('exp' in data) || isValidNumberRange(data.exp, 0, 999999))
+        && (!('trophies' in data) || isValidNumberRange(data.trophies, 0, 100000))
+        && isValidNumberRange(data.x, -500, 500)
+        && isValidNumberRange(data.y, -100, 300)
+        && isValidNumberRange(data.z, -500, 500)
+        && isValidNumberRange(data.facing, -20, 20)
+        && isValidNumberRange(data.speed, 0, 200)
+        && data.grounded is bool
+        && isValidNumberRange(data.coins, 0, 1000)
+        && isValidNumberRange(data.checkpoint, 0, 10)
+        && data.zone is string
+        && data.zone.size() >= 1
+        && data.zone.size() <= 40
+        && (!('commandsEnabled' in data) || data.commandsEnabled is bool)
+        && (!('invisible' in data) || data.invisible is bool)
+        && data.online is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isSyncStateAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+        'displayName',
+        'usernameSet',
+        'isAdmin',
+        'character',
+        'photoUrl',
+        'equipped',
+        'hp',
+        'kills',
+        'deaths',
+        'level',
+        'exp',
+        'trophies',
+        'x',
+        'y',
+        'z',
+        'facing',
+        'speed',
+        'grounded',
+        'coins',
+        'checkpoint',
+        'zone',
+        'invisible',
+        'online',
+        'updatedAt'
+      ]);
+    }
+
+    function isUpdateUsernameAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+        'displayName',
+        'usernameSet',
+        'isAdmin',
+        'updatedAt'
+      ]);
+    }
+
+    function isUpdateOutfitAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+        'equipped',
+        'updatedAt'
+      ]);
+    }
+
+    function isUpdateCombatStatsAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+        'hp',
+        'kills',
+        'deaths',
+        'updatedAt'
+      ]);
+    }
+
+    function isUpdateLevelAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+        'level',
+        'exp',
+        'trophies',
+        'updatedAt'
+      ]);
+    }
+
+    function isUpdateInvisibleAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+        'invisible',
+        'updatedAt'
+      ]);
+    }
+
+    function isAdminUpdateCommandsAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+        'commandsEnabled',
+        'updatedAt'
+      ]);
+    }
+
+    function isLeaveAction() {
+      return incoming().online == false
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'online',
+          'updatedAt'
+        ]);
+    }
+
+    match /players/{playerId} {
+      allow get: if isVerified()
+        && isValidId(playerId)
+        && (isOwner(playerId) || existing().online == true || isAdmin());
+
+      allow list: if isVerified() && (resource.data.online == true || isAdmin());
+
+      allow create: if isVerified()
+        && isValidId(playerId)
+        && isOwner(playerId)
+        && isValidPlayerPresence(incoming(), playerId)
+        && incoming().isAdmin == isAdmin()
+        && (!('commandsEnabled' in incoming()) || incoming().commandsEnabled == isAdmin())
+        && ('level' in incoming())
+        && ('exp' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(playerId)
+        && isValidPlayerPresence(incoming(), playerId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isOwner(playerId)
+            && incoming().isAdmin == isAdmin()
+            && (
+              isSyncStateAction()
+              || isUpdateUsernameAction()
+              || isUpdateOutfitAction()
+              || isUpdateCombatStatsAction()
+              || isUpdateLevelAction()
+              || isUpdateInvisibleAction()
+              || isLeaveAction()
+            )
+          )
+          || (
+            isAdmin()
+            && incoming().isAdmin == existing().isAdmin
+            && (
+              isUpdateLevelAction()
+              || isAdminUpdateCommandsAction()
+            )
+          )
+        );
+
+      allow delete: if isVerified()
+        && isValidId(playerId)
+        && isOwner(playerId);
+    }
+
+    // ---- Private Economy: /wallets/{playerId} ----
+    function isValidPurchasedList(items) {
+      return items is list
+        && items.size() <= 100
+        && (items.size() == 0 || (items[0] is string && items[0].size() >= 1 && items[0].size() <= 40));
+    }
+
+    function isValidWallet(data, ownerUid) {
+      return data.keys().hasAll(['uid', 'robux', 'purchasedItems', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'robux', 'purchasedItems', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == ownerUid
+        && isValidNumberRange(data.robux, 0, 999999)
+        && isValidPurchasedList(data.purchasedItems)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isWalletPurchaseAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['robux', 'purchasedItems', 'updatedAt'])
+        && incoming().robux >= 0
+        && incoming().robux < existing().robux
+        && incoming().purchasedItems.size() == existing().purchasedItems.size() + 1;
+    }
+
+    function isWalletEarnAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['robux', 'updatedAt'])
+        && incoming().robux > existing().robux
+        && incoming().robux <= existing().robux + 100
+        && incoming().purchasedItems == existing().purchasedItems;
+    }
+
+    function isWalletAdminGrantAction() {
+      return isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['robux', 'purchasedItems', 'updatedAt']);
+    }
+
+    match /wallets/{playerId} {
+      allow get: if isVerified()
+        && isValidId(playerId)
+        && (isOwner(playerId) || isAdmin());
+
+      // Wallets are strictly private; no listing for regular players
+      allow list: if isAdmin();
+
+      // Strictly enforce initial 0 Robux and empty inventory for non-admins; admin may bootstrap/grant target wallets
+      allow create: if isVerified()
+        && isValidId(playerId)
+        && isValidWallet(incoming(), playerId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(playerId) && incoming().robux == 0 && incoming().purchasedItems.size() == 0)
+          || isAdmin()
+        );
+
+      allow update: if isVerified()
+        && isValidId(playerId)
+        && isValidWallet(incoming(), playerId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(playerId) && (isWalletPurchaseAction() || isWalletEarnAction()))
+          || isWalletAdminGrantAction()
+        );
+
+      allow delete: if false;
+    }
+
+    // ---- PvP Combat Hits: /combatHits/{hitId} ----
+    function isValidCombatHit(data) {
+      return data.keys().hasAll([
+          'attackerUid',
+          'attackerName',
+          'targetUid',
+          'weaponId',
+          'damage',
+          'headshot',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'attackerUid',
+          'attackerName',
+          'targetUid',
+          'weaponId',
+          'damage',
+          'headshot',
+          'createdAt'
+        ])
+        && isValidId(data.attackerUid)
+        && data.attackerUid == request.auth.uid
+        && isValidUsername(data.attackerName)
+        && isValidId(data.targetUid)
+        && data.targetUid != data.attackerUid
+        && isValidItemId(data.weaponId)
+        && isValidNumberRange(data.damage, 1, 100)
+        && data.headshot is bool
+        && data.createdAt is timestamp;
+    }
+
+    match /combatHits/{hitId} {
+      allow get: if isVerified()
+        && isValidId(hitId)
+        && (
+          existing().targetUid == request.auth.uid
+          || existing().attackerUid == request.auth.uid
+          || isAdmin()
+        );
+
+      allow list: if isVerified()
+        && (
+          resource.data.targetUid == request.auth.uid
+          || resource.data.attackerUid == request.auth.uid
+          || isAdmin()
+        );
+
+      allow create: if isVerified()
+        && isValidId(hitId)
+        && isValidCombatHit(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isVerified()
+        && isValidId(hitId)
+        && (
+          existing().targetUid == request.auth.uid
+          || existing().attackerUid == request.auth.uid
+          || isAdmin()
+        );
+    }
+
+    // ---- PvP Combat Kills: /combatKills/{killId} ----
+    function isValidCombatKill(data) {
+      return data.keys().hasAll([
+          'killerUid',
+          'victimUid',
+          'victimName',
+          'weaponId',
+          'claimed',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'killerUid',
+          'victimUid',
+          'victimName',
+          'weaponId',
+          'claimed',
+          'createdAt'
+        ])
+        && isValidId(data.killerUid)
+        && isValidId(data.victimUid)
+        && data.killerUid != data.victimUid
+        && isValidUsername(data.victimName)
+        && isValidItemId(data.weaponId)
+        && data.claimed is bool
+        && data.createdAt is timestamp;
+    }
+
+    match /combatKills/{killId} {
+      allow get: if isVerified()
+        && isValidId(killId)
+        && (
+          existing().killerUid == request.auth.uid
+          || existing().victimUid == request.auth.uid
+          || isAdmin()
+        );
+
+      allow list: if isVerified()
+        && (
+          resource.data.killerUid == request.auth.uid
+          || resource.data.victimUid == request.auth.uid
+          || isAdmin()
+        );
+
+      allow create: if isVerified()
+        && isValidId(killId)
+        && isValidCombatKill(incoming())
+        && incoming().victimUid == request.auth.uid
+        && incoming().claimed == false
+        && incoming().createdAt == request.time;
+
+      // Only the killer can transition claimed from false -> true once
+      allow update: if isVerified()
+        && isValidId(killId)
+        && isValidCombatKill(incoming())
+        && existing().killerUid == request.auth.uid
+        && existing().claimed == false
+        && incoming().claimed == true
+        && incoming().killerUid == existing().killerUid
+        && incoming().victimUid == existing().victimUid
+        && incoming().victimName == existing().victimName
+        && incoming().weaponId == existing().weaponId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['claimed']);
+
+      allow delete: if isVerified()
+        && isValidId(killId)
+        && (
+          existing().killerUid == request.auth.uid
+          || existing().victimUid == request.auth.uid
+          || isAdmin()
+        );
+    }
+
+    // ---- Admin Actions: /adminActions/{actionId} ----
+    function isValidAdminAction(data) {
+      return data.keys().hasAll([
+          'targetUid',
+          'issuedBy',
+          'type',
+          'amount',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'targetUid',
+          'issuedBy',
+          'type',
+          'amount',
+          'createdAt'
+        ])
+        && isValidId(data.targetUid)
+        && isValidId(data.issuedBy)
+        && data.issuedBy == request.auth.uid
+        && data.type is string
+        && data.type in ['kill', 'grant_level', 'expulse']
+        && isValidNumberRange(data.amount, 0, 100)
+        && data.createdAt is timestamp;
+    }
+
+    match /adminActions/{actionId} {
+      allow get: if isVerified()
+        && isValidId(actionId)
+        && (existing().targetUid == request.auth.uid || isAdmin());
+
+      allow list: if isVerified()
+        && (resource.data.targetUid == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(actionId)
+        && isValidAdminAction(incoming())
+        && incoming().createdAt == request.time
+        && (
+          isAdmin()
+          || (
+            hasCommandPermission()
+            && incoming().type == 'expulse'
+            && (
+              !exists(/databases/$(database)/documents/players/$(incoming().targetUid))
+              || get(/databases/$(database)/documents/players/$(incoming().targetUid)).data.get('isAdmin', false) != true
+            )
+          )
+        );
+
+      allow update: if false;
+
+      allow delete: if isVerified()
+        && isValidId(actionId)
+        && (existing().targetUid == request.auth.uid || isAdmin());
+    }
+
+    // ---- Roblox-style Room Chat: /chatMessages/{messageId} ----
+    function isValidChatMessage(data) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'isAdmin',
+          'level',
+          'text',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'isAdmin',
+          'level',
+          'text',
+          'createdAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && isValidUsername(data.displayName)
+        && data.isAdmin is bool
+        && data.isAdmin == isAdmin()
+        && isValidNumberRange(data.level, 1, 999)
+        && data.text is string
+        && data.text.size() >= 1
+        && data.text.size() <= 140
+        && data.createdAt is timestamp;
+    }
+
+    match /chatMessages/{messageId} {
+      allow get: if isVerified() && isValidId(messageId);
+      allow list: if isVerified();
+
+      allow create: if isVerified()
+        && isValidId(messageId)
+        && isValidChatMessage(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isAdmin() && isValidId(messageId);
+    }
+
+    // ---- Admin Robux Rain Drops: /robuxDrops/{dropId} ----
+    function isValidRobuxDrop(data) {
+      return data.keys().hasAll([
+          'targetUid',
+          'targetName',
+          'issuedBy',
+          'x',
+          'y',
+          'z',
+          'count',
+          'valuePerCoin',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'targetUid',
+          'targetName',
+          'issuedBy',
+          'x',
+          'y',
+          'z',
+          'count',
+          'valuePerCoin',
+          'createdAt'
+        ])
+        && isValidId(data.targetUid)
+        && isValidUsername(data.targetName)
+        && isValidId(data.issuedBy)
+        && data.issuedBy == request.auth.uid
+        && isValidNumberRange(data.x, -500, 500)
+        && isValidNumberRange(data.y, -100, 300)
+        && isValidNumberRange(data.z, -500, 500)
+        && isValidNumberRange(data.count, 1, 30)
+        && isValidNumberRange(data.valuePerCoin, 1, 100)
+        && data.createdAt is timestamp;
+    }
+
+    match /robuxDrops/{dropId} {
+      allow get: if isVerified() && isValidId(dropId);
+      allow list: if isVerified();
+
+      allow create: if isAdmin()
+        && isValidId(dropId)
+        && isValidRobuxDrop(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isAdmin() && isValidId(dropId);
+    }
+
+    // ---- Global Marquee Alerts: /serverAlerts/{alertId} ----
+    function isValidServerAlert(data) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'isAdmin',
+          'message',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'isAdmin',
+          'message',
+          'createdAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && isValidUsername(data.displayName)
+        && data.isAdmin is bool
+        && data.isAdmin == isAdmin()
+        && data.message is string
+        && data.message.size() >= 1
+        && data.message.size() <= 140
+        && data.createdAt is timestamp;
+    }
+
+    match /serverAlerts/{alertId} {
+      allow get: if isVerified() && isValidId(alertId);
+      allow list: if isVerified();
+
+      allow create: if hasCommandPermission()
+        && isValidId(alertId)
+        && isValidServerAlert(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isAdmin() && isValidId(alertId);
+    }
+  }
+}

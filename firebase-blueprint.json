@@ -1,0 +1,553 @@
+{
+  "entities": {
+    "PlayerPresence": {
+      "title": "PlayerPresence",
+      "description": "Public real-time presence, chosen Roblox-style username, verified admin flag, equipped avatar outfit, HP/combat stats, and 3D avatar transform for an online player in Legal World. Contains no PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the player (matches document ID).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Chosen Roblox-style public username (3-20 chars: letters, numbers, underscore).",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "usernameSet": {
+          "type": "boolean",
+          "description": "Whether the user has explicitly confirmed a custom username."
+        },
+        "isAdmin": {
+          "type": "boolean",
+          "description": "Verified admin status strictly enforced by Firestore rules against the admin email."
+        },
+        "character": {
+          "type": "string",
+          "description": "Selected base avatar archetype.",
+          "enum": ["emo", "boy", "girl"]
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional public avatar image URL (empty string if omitted).",
+          "maxLength": 512
+        },
+        "equipped": {
+          "type": "object",
+          "description": "Equipped shop items mapped by slot (shirt, pants, shoes, wings, cap, backpack, head, bracelets, necklace, mask, helmet, weapon). Each value is an item ID string (max 40 chars)."
+        },
+        "hp": {
+          "type": "number",
+          "description": "Current player health (0 to 100)."
+        },
+        "kills": {
+          "type": "number",
+          "description": "Total PvP eliminations (0 to 100000)."
+        },
+        "deaths": {
+          "type": "number",
+          "description": "Total deaths (0 to 100000)."
+        },
+        "level": {
+          "type": "number",
+          "description": "Player progression level (1 to 999). Starts at 1."
+        },
+        "exp": {
+          "type": "number",
+          "description": "Current experience progress toward next level (0 to 999999)."
+        },
+        "trophies": {
+          "type": "number",
+          "description": "Total parkour trophies won across all runs (0 to 100000)."
+        },
+        "x": {
+          "type": "number",
+          "description": "World X coordinate in studs (-500 to 500)."
+        },
+        "y": {
+          "type": "number",
+          "description": "World Y coordinate in studs (-100 to 300)."
+        },
+        "z": {
+          "type": "number",
+          "description": "World Z coordinate in studs (-500 to 500)."
+        },
+        "facing": {
+          "type": "number",
+          "description": "Avatar yaw angle in radians (-20 to 20)."
+        },
+        "speed": {
+          "type": "number",
+          "description": "Horizontal speed in studs/sec (0 to 200)."
+        },
+        "grounded": {
+          "type": "boolean",
+          "description": "Whether the player is standing on a surface."
+        },
+        "coins": {
+          "type": "number",
+          "description": "Collected obby Robux coins count in current run (0 to 1000)."
+        },
+        "checkpoint": {
+          "type": "number",
+          "description": "Highest reached checkpoint index (0 to 10)."
+        },
+        "zone": {
+          "type": "string",
+          "description": "Current map zone label.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "commandsEnabled": {
+          "type": "boolean",
+          "description": "Whether the verified admin has enabled chat command mode (/fly, /invisible, /expulse, /alert) for this player."
+        },
+        "invisible": {
+          "type": "boolean",
+          "description": "Whether the player is currently hidden via /invisible command."
+        },
+        "online": {
+          "type": "boolean",
+          "description": "Whether the player is actively connected to the shared world."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp when the player first joined online."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest presence/position/outfit sync."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "usernameSet",
+        "isAdmin",
+        "character",
+        "photoUrl",
+        "equipped",
+        "hp",
+        "kills",
+        "deaths",
+        "level",
+        "exp",
+        "trophies",
+        "x",
+        "y",
+        "z",
+        "facing",
+        "speed",
+        "grounded",
+        "coins",
+        "checkpoint",
+        "zone",
+        "online",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PlayerWallet": {
+      "title": "PlayerWallet",
+      "description": "Owner-private persistent Robux balance and purchased shop item inventory. Always initialized at 0 Robux and empty inventory.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the wallet owner (matches document ID).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "robux": {
+          "type": "number",
+          "description": "Persistent Robux balance (0 to 999999). Initial value is strictly 0."
+        },
+        "purchasedItems": {
+          "type": "array",
+          "description": "List of owned catalog item IDs (max 100 items, each string max 40 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp when the wallet was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest Robux or inventory update."
+        }
+      },
+      "required": [
+        "uid",
+        "robux",
+        "purchasedItems",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CombatHit": {
+      "title": "CombatHit",
+      "description": "Immutable PvP hit event written by an attacking online player when a shot lands on a target player.",
+      "type": "object",
+      "properties": {
+        "attackerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the shooter.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "attackerName": {
+          "type": "string",
+          "description": "Public Roblox-style username of the shooter.",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "targetUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the player who was hit.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "weaponId": {
+          "type": "string",
+          "description": "Catalog ID of the weapon fired.",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "damage": {
+          "type": "number",
+          "description": "Damage dealt (1 to 100)."
+        },
+        "headshot": {
+          "type": "boolean",
+          "description": "Whether the shot struck the target head hitbox."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp of the hit."
+        }
+      },
+      "required": [
+        "attackerUid",
+        "attackerName",
+        "targetUid",
+        "weaponId",
+        "damage",
+        "headshot",
+        "createdAt"
+      ]
+    },
+    "CombatKill": {
+      "title": "CombatKill",
+      "description": "Kill confirmation written by the eliminated victim so the attacker can claim their bounty and see the kill feed.",
+      "type": "object",
+      "properties": {
+        "killerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the killer.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "victimUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the eliminated player.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "victimName": {
+          "type": "string",
+          "description": "Public Roblox-style username of the eliminated player.",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "weaponId": {
+          "type": "string",
+          "description": "Weapon catalog ID used for the elimination.",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "claimed": {
+          "type": "boolean",
+          "description": "Whether the killer has already claimed the elimination bounty."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp of the elimination."
+        }
+      },
+      "required": [
+        "killerUid",
+        "victimUid",
+        "victimName",
+        "weaponId",
+        "claimed",
+        "createdAt"
+      ]
+    },
+    "AdminAction": {
+      "title": "AdminAction",
+      "description": "Verified admin-issued live command targeting a specific player (kill or grant_level).",
+      "type": "object",
+      "properties": {
+        "targetUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the target player.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "issuedBy": {
+          "type": "string",
+          "description": "Firebase Auth UID of the verified admin issuing the command.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "description": "Action type.",
+          "enum": ["kill", "grant_level", "expulse"]
+        },
+        "amount": {
+          "type": "number",
+          "description": "Optional magnitude (0 for kill, 1..100 for grant_level)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp when the admin issued the action."
+        }
+      },
+      "required": [
+        "targetUid",
+        "issuedBy",
+        "type",
+        "amount",
+        "createdAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Public Roblox-style in-game chat message displayed in the chat drawer and as a floating bubble above the sender head.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the sender.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Public Roblox-style username of the sender.",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "isAdmin": {
+          "type": "boolean",
+          "description": "Verified admin badge flag strictly matched against request.auth.token.email."
+        },
+        "level": {
+          "type": "number",
+          "description": "Sender level at the time of sending (1 to 999)."
+        },
+        "text": {
+          "type": "string",
+          "description": "Chat message text (1 to 140 chars).",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp when the message was sent."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "isAdmin",
+        "level",
+        "text",
+        "createdAt"
+      ]
+    },
+    "RobuxDrop": {
+      "title": "RobuxDrop",
+      "description": "Admin-triggered rain of floating Robux coins falling from the sky above and around an online player.",
+      "type": "object",
+      "properties": {
+        "targetUid": {
+          "type": "string",
+          "description": "UID of the player above whom the Robux rain drops.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetName": {
+          "type": "string",
+          "description": "Display name of the target player.",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "issuedBy": {
+          "type": "string",
+          "description": "UID of the verified admin who triggered the drop.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "x": {
+          "type": "number",
+          "description": "Drop center X world coordinate (-500 to 500)."
+        },
+        "y": {
+          "type": "number",
+          "description": "Drop target ground/head Y world coordinate (-100 to 300)."
+        },
+        "z": {
+          "type": "number",
+          "description": "Drop center Z world coordinate (-500 to 500)."
+        },
+        "count": {
+          "type": "number",
+          "description": "Number of Robux coins dropped from the sky (1 to 30)."
+        },
+        "valuePerCoin": {
+          "type": "number",
+          "description": "Robux awarded per collected coin (1 to 100)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp of the drop."
+        }
+      },
+      "required": [
+        "targetUid",
+        "targetName",
+        "issuedBy",
+        "x",
+        "y",
+        "z",
+        "count",
+        "valuePerCoin",
+        "createdAt"
+      ]
+    },
+    "ServerAlert": {
+      "title": "ServerAlert",
+      "description": "Global traveling marquee announcement banner triggered via /alert command by admin or command-enabled player.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "UID of the sender.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name of the sender.",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "isAdmin": {
+          "type": "boolean",
+          "description": "Verified admin badge flag matching request.auth.token.email."
+        },
+        "message": {
+          "type": "string",
+          "description": "Announcement text (1 to 140 chars).",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp of the alert."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "isAdmin",
+        "message",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/players/{playerId}": {
+      "schema": {
+        "$ref": "#/entities/PlayerPresence"
+      },
+      "description": "Public online player presence, equipped outfit, HP/stats, level/exp, trophies, and transform keyed by Firebase Auth UID. No PII."
+    },
+    "/wallets/{playerId}": {
+      "schema": {
+        "$ref": "#/entities/PlayerWallet"
+      },
+      "description": "Owner-private persistent Robux balance and purchased shop item inventory keyed by Firebase Auth UID."
+    },
+    "/combatHits/{hitId}": {
+      "schema": {
+        "$ref": "#/entities/CombatHit"
+      },
+      "description": "Short-lived immutable PvP hit notifications routed from attacker to target."
+    },
+    "/combatKills/{killId}": {
+      "schema": {
+        "$ref": "#/entities/CombatKill"
+      },
+      "description": "Victim-confirmed elimination events allowing attackers to claim kill bounties once."
+    },
+    "/adminActions/{actionId}": {
+      "schema": {
+        "$ref": "#/entities/AdminAction"
+      },
+      "description": "Verified admin-issued live commands (kill, grant_level) routed to a target player."
+    },
+    "/chatMessages/{messageId}": {
+      "schema": {
+        "$ref": "#/entities/ChatMessage"
+      },
+      "description": "Public in-game Roblox-style room chat messages powering both the chat drawer and floating speech bubbles."
+    },
+    "/robuxDrops/{dropId}": {
+      "schema": {
+        "$ref": "#/entities/RobuxDrop"
+      },
+      "description": "Admin-triggered sky rain of collectible Robux coins centered around a target online player or placed far away randomly."
+    },
+    "/serverAlerts/{alertId}": {
+      "schema": {
+        "$ref": "#/entities/ServerAlert"
+      },
+      "description": "Global marquee alert banners broadcast to all players via /alert command."
+    }
+  }
+}
