@@ -45,6 +45,136 @@ jobs:
           mkdir -p ios/App/web
           cp -R out/. ios/App/web/
 
+      - name: Download and bundle Lottie bootloader
+        env:
+          LOTTIE_URL: "https://raw.githubusercontent.com/Balisman66/Objet/refs/heads/main/Roblox_Loading.json"
+          LOTTIE_LIB_URL: "https://cdn.jsdelivr.net/npm/lottie-web@5.12.2/build/player/lottie.min.js"
+          LOTTIE_LIB_FALLBACK: "https://unpkg.com/lottie-web@5.12.2/build/player/lottie.min.js"
+        run: |
+          mkdir -p ios/App/web/bootloader
+
+          # Download Roblox_Loading.json and validate it
+          curl -fsSL --retry 3 --retry-delay 2 "$LOTTIE_URL" -o ios/App/web/bootloader/Roblox_Loading.json
+          python3 - <<'PY'
+          import json
+          with open("ios/App/web/bootloader/Roblox_Loading.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+          # Wrap as JS global so WKWebView file:// loads with zero CORS errors
+          with open("ios/App/web/bootloader/bootloader-data.js", "w", encoding="utf-8") as out:
+              out.write("window.__BOOTLOADER_ANIM__ = ")
+              json.dump(data, out, separators=(",", ":"))
+              out.write(";\n")
+          print(f"Bootloader Lottie OK ({data.get('w')}x{data.get('h')}, {data.get('fr')}fps)")
+          PY
+
+          # Bundle lottie-web locally so the bootloader works offline immediately on launch
+          if ! curl -fsSL --retry 3 --retry-delay 2 "$LOTTIE_LIB_URL" -o ios/App/web/bootloader/lottie.min.js; then
+            curl -fsSL --retry 3 --retry-delay 2 "$LOTTIE_LIB_FALLBACK" -o ios/App/web/bootloader/lottie.min.js
+          fi
+          test -s ios/App/web/bootloader/lottie.min.js
+
+          cat > ios/App/web/bootloader/index.html <<'EOF'
+          <!DOCTYPE html>
+          <html lang="es">
+          <head>
+            <meta charset="UTF-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+            <title>Loading</title>
+            <style>
+              * {
+                box-sizing: border-box;
+                -webkit-user-select: none;
+                user-select: none;
+                -webkit-touch-callout: none;
+                -webkit-tap-highlight-color: transparent;
+              }
+              html, body {
+                margin: 0;
+                padding: 0;
+                width: 100%;
+                height: 100%;
+                overflow: hidden;
+                background: radial-gradient(circle at 50% 45%, #161f30 0%, #0b0f17 65%, #070a10 100%);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+              }
+              .stage {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 14px;
+              }
+              #lottie {
+                width: min(52vh, 250px);
+                height: min(52vh, 250px);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+              }
+              #lottie svg {
+                width: 100% !important;
+                height: 100% !important;
+                display: block;
+              }
+              .fallback {
+                width: 56px;
+                height: 56px;
+                border: 5px solid rgba(255, 255, 255, 0.16);
+                border-top-color: #ffffff;
+                border-radius: 50%;
+                animation: spin 0.9s linear infinite;
+              }
+              .label {
+                color: rgba(255, 255, 255, 0.72);
+                font-size: 13px;
+                font-weight: 700;
+                letter-spacing: 0.22em;
+                text-transform: uppercase;
+              }
+              @keyframes spin {
+                to { transform: rotate(360deg); }
+              }
+            </style>
+          </head>
+          <body>
+            <div class="stage">
+              <div id="lottie"><div class="fallback" id="fb"></div></div>
+              <div class="label">Cargando…</div>
+            </div>
+            <script src="lottie.min.js"></script>
+            <script src="bootloader-data.js"></script>
+            <script>
+              (function () {
+                var container = document.getElementById('lottie');
+                var fb = document.getElementById('fb');
+                try {
+                  if (window.lottie && window.__BOOTLOADER_ANIM__) {
+                    if (fb && fb.parentNode) fb.parentNode.removeChild(fb);
+                    window.lottie.loadAnimation({
+                      container: container,
+                      renderer: 'svg',
+                      loop: true,
+                      autoplay: true,
+                      animationData: window.__BOOTLOADER_ANIM__,
+                      rendererSettings: {
+                        preserveAspectRatio: 'xMidYMid meet',
+                        clearCanvas: true
+                      }
+                    });
+                  }
+                } catch (e) {
+                  // Keep CSS spinner fallback visible if Lottie fails
+                }
+              })();
+            </script>
+          </body>
+          </html>
+          EOF
+          test -f ios/App/web/bootloader/index.html
+
       - name: Generate AppIcon and LaunchScreen assets from root icon.png
         run: |
           test -f icon.png
@@ -80,7 +210,7 @@ jobs:
           }
           EOF
 
-          # Launch screen background color matching game sky (#5fb4ee)
+          # Launch screen background color matching dark Lottie bootloader (#0b0f17)
           cat > ios/App/Assets.xcassets/LaunchBg.colorset/Contents.json <<'EOF'
           {
             "colors": [
@@ -89,9 +219,9 @@ jobs:
                   "color-space": "srgb",
                   "components": {
                     "alpha": "1.000",
-                    "blue": "0.933",
-                    "green": "0.706",
-                    "red": "0.373"
+                    "blue": "0.090",
+                    "green": "0.059",
+                    "red": "0.043"
                   }
                 },
                 "idiom": "universal"

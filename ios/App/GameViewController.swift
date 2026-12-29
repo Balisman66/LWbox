@@ -4,9 +4,13 @@ import WebKit
 /// Landscape-only fullscreen WKWebView controller hosting LWbox over the local HTTP server.
 final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
     private var webView: WKWebView!
+    private var bootloaderView: WKWebView?
     private var server: LocalWebServer?
     private weak var popupController: UIViewController?
     private var errorOverlay: UIView?
+    private var gameLoaded = false
+    private var minBootElapsed = false
+    private var bootloaderDismissed = false
     private let serverPort: UInt16 = {
         if let raw = Bundle.main.object(forInfoDictionaryKey: "GameServerPort") as? NSNumber {
             let value = raw.intValue
@@ -17,8 +21,9 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         return 4173
     }()
 
-    // Match the game's bright sky-blue theme (#5fb4ee)
+    // Match the game's bright sky-blue theme (#5fb4ee) and dark Lottie bootloader (#0b0f17)
     private let skyColor = UIColor(red: 95 / 255, green: 180 / 255, blue: 238 / 255, alpha: 1)
+    private let bootBgColor = UIColor(red: 11 / 255, green: 15 / 255, blue: 23 / 255, alpha: 1)
 
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
@@ -29,8 +34,9 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = skyColor
+        view.backgroundColor = bootBgColor
         setupWebView()
+        setupBootloader()
         observeLifecycle()
         startServerAndLoad()
     }
@@ -98,6 +104,93 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         webView = wv
     }
 
+    private func setupBootloader() {
+        guard let htmlURL = Bundle.main.url(
+            forResource: "index",
+            withExtension: "html",
+            subdirectory: "web/bootloader"
+        ) else {
+            bootloaderDismissed = true
+            view.backgroundColor = skyColor
+            return
+        }
+
+        let config = WKWebViewConfiguration()
+        config.defaultWebpagePreferences.allowsContentJavaScript = true
+
+        let bv = WKWebView(frame: .zero, configuration: config)
+        bv.translatesAutoresizingMaskIntoConstraints = false
+        bv.backgroundColor = bootBgColor
+        bv.isOpaque = true
+        bv.isUserInteractionEnabled = true
+        bv.scrollView.backgroundColor = bootBgColor
+        bv.scrollView.bounces = false
+        bv.scrollView.isScrollEnabled = false
+        bv.scrollView.contentInsetAdjustmentBehavior = .never
+        bv.scrollView.showsHorizontalScrollIndicator = false
+        bv.scrollView.showsVerticalScrollIndicator = false
+        if #available(iOS 16.4, *) {
+            bv.isInspectable = false
+        }
+
+        view.addSubview(bv)
+        NSLayoutConstraint.activate([
+            bv.topAnchor.constraint(equalTo: view.topAnchor),
+            bv.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            bv.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            bv.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+        ])
+        bootloaderView = bv
+        bv.loadFileURL(htmlURL, allowingReadAccessTo: htmlURL.deletingLastPathComponent())
+
+        // Allow at least one full loop (~1.85s @ 60fps) of Roblox_Loading.json
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            guard let self = self else { return }
+            self.minBootElapsed = true
+            self.tryDismissBootloader()
+        }
+
+        // Safety fallback so users never get stuck if a page load stalls
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10.0) { [weak self] in
+            self?.dismissBootloader(immediate: false)
+        }
+    }
+
+    private func tryDismissBootloader() {
+        guard !bootloaderDismissed, gameLoaded, minBootElapsed else { return }
+        dismissBootloader(immediate: false)
+    }
+
+    private func dismissBootloader(immediate: Bool) {
+        guard !bootloaderDismissed else { return }
+        bootloaderDismissed = true
+        view.backgroundColor = skyColor
+
+        guard let bv = bootloaderView else { return }
+        bv.isUserInteractionEnabled = false
+
+        if immediate {
+            bv.removeFromSuperview()
+            bootloaderView = nil
+            return
+        }
+
+        UIView.animate(
+            withDuration: 0.45,
+            delay: 0,
+            options: [.curveEaseOut],
+            animations: {
+                bv.alpha = 0
+            },
+            completion: { [weak self] _ in
+                bv.removeFromSuperview()
+                if self?.bootloaderView === bv {
+                    self?.bootloaderView = nil
+                }
+            }
+        )
+    }
+
     private func observeLifecycle() {
         NotificationCenter.default.addObserver(
             self,
@@ -149,6 +242,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     // MARK: - Error UI
 
     private func showError(_ message: String) {
+        dismissBootloader(immediate: true)
         hideError()
         let overlay = UIView()
         overlay.translatesAutoresizingMaskIntoConstraints = false
@@ -205,10 +299,26 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     // MARK: - WKNavigationDelegate
 
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard webView === self.webView else { return }
+        gameLoaded = true
+        tryDismissBootloader()
+    }
+
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         let nsError = error as NSError
         if nsError.code == NSURLErrorCancelled { return }
-        showError("No se pudo cargar el juego: \(error.localizedDescription)")
+        if webView === self.webView {
+            showError("No se pudo cargar el juego: \(error.localizedDescription)")
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        let nsError = error as NSError
+        if nsError.code == NSURLErrorCancelled { return }
+        if webView === self.webView {
+            dismissBootloader(immediate: false)
+        }
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
