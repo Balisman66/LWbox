@@ -7,6 +7,7 @@ import { PLAYER_HALF, WALK_SPEED, type GameEngine } from '@/lib/game/engine'
 import type { EquippedGear } from '@/lib/shop/catalog'
 import { BackpackGear, HeadGear, HeldWeapon, NecklaceGear, WingsGear } from './AvatarGear'
 import { useClassicBreak, type BreakPiece, type BuiltBreak } from './ClassicBreak'
+import { normalizeMinecraftSkinToCanvas } from '@/lib/game/minecraftSkinFix'
 
 export const MINECRAFT_SKIN_URL = '/roblox/characters/minecraft-skin.png'
 
@@ -89,13 +90,15 @@ function makeMinecraftRigParts(skinTex: THREE.Texture) {
     map: skinTex,
     roughness: 0.72,
     metalness: 0.02,
-    alphaTest: 0.1,
+    transparent: false,
+    alphaTest: 0,
+    side: THREE.FrontSide,
     envMapIntensity: 0.55,
   })
   const overlayMat = new THREE.MeshStandardMaterial({
     map: skinTex,
-    transparent: true,
-    alphaTest: 0.1,
+    transparent: false,
+    alphaTest: 0.5,
     side: THREE.DoubleSide,
     roughness: 0.72,
     metalness: 0.02,
@@ -204,22 +207,19 @@ export function MinecraftAvatar({
 
     let cancelled = false
     let loadedTex: THREE.Texture | null = null
-    const loader = new THREE.TextureLoader()
-    loader.load(
-      skinUrl,
-      (tex) => {
-        if (cancelled) {
-          tex.dispose()
-          return
-        }
-        loadedTex = tex
-        applyTexture(tex)
-      },
-      undefined,
-      () => {
-        if (!cancelled) applyTexture(defaultSkinTex)
-      },
-    )
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      if (cancelled) return
+      const fixedCanvas = normalizeMinecraftSkinToCanvas(img)
+      const tex = new THREE.CanvasTexture(fixedCanvas)
+      loadedTex = tex
+      applyTexture(tex)
+    }
+    img.onerror = () => {
+      if (!cancelled) applyTexture(defaultSkinTex)
+    }
+    img.src = skinUrl
 
     return () => {
       cancelled = true

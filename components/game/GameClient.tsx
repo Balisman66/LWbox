@@ -32,6 +32,7 @@ import { CombatOverlay } from './CombatOverlay'
 import { AdminMenu } from './AdminMenu'
 import { ChatPanel } from './ChatPanel'
 import { AlertBanner } from './AlertBanner'
+import { parseWeatherCommandAlert, WEATHER_ALERT_PREFIX, type WeatherMode } from './WeatherSystem'
 import {
   applyExpGain,
   EXP_PER_APPLE,
@@ -179,7 +180,11 @@ export default function GameClient() {
   const [commandsEnabled, setCommandsEnabled] = useState(false)
   const [flying, setFlying] = useState(false)
   const [invisible, setInvisible] = useState(false)
+  const [weather, setWeather] = useState<WeatherMode>('day')
   const [activeAlert, setActiveAlert] = useState<ServerAlertRecord | null>(null)
+
+  const weatherRef = useRef<WeatherMode>('day')
+  const dropSeqRef = useRef(0)
 
   const pendingJoinUserRef = useRef<User | null>(null)
   const { user, authReady } = useFirebaseAuth()
@@ -246,6 +251,7 @@ export default function GameClient() {
   useEffect(() => { commandsEnabledRef.current = commandsEnabled }, [commandsEnabled])
   useEffect(() => { flyingRef.current = flying }, [flying])
   useEffect(() => { invisibleRef.current = invisible }, [invisible])
+  useEffect(() => { weatherRef.current = weather }, [weather])
 
   // Keep engine immortality strictly synced with verified Admin status
   useEffect(() => {
@@ -953,6 +959,24 @@ export default function GameClient() {
         if (!newest) return
         if (seenAlertIdsRef.current.has(newest.id)) return
         seenAlertIdsRef.current.add(newest.id)
+
+        const weatherMode = parseWeatherCommandAlert(newest.message)
+        if (weatherMode) {
+          if (newest.isAdmin) {
+            weatherRef.current = weatherMode
+            setWeather(weatherMode)
+            const labelMap: Record<WeatherMode, string> = {
+              day: 'Clima: Día (normal)',
+              rain: 'Clima: Lluvia',
+              snow: 'Clima: Nieve',
+              matrix: 'Clima: Matrix',
+              night: 'Clima: Noche',
+            }
+            setToast({ text: labelMap[weatherMode], id: ++toastId.current })
+          }
+          return
+        }
+
         setActiveAlert(newest)
         playSfx('cp')
         if (alertTimerRef.current) window.clearTimeout(alertTimerRef.current)
@@ -1498,18 +1522,23 @@ export default function GameClient() {
       const u = userRef.current
       const engine = engineRef.current
       if (!u || !isAdminUser(u)) return
-      setAdminBusy(true)
       try {
         const isSelf = target.uid === u.uid
-        const x = isSelf && engine ? engine.pos.x : target.x
-        const y = isSelf && engine ? engine.pos.y : target.y
-        const z = isSelf && engine ? engine.pos.z : target.z
+        const baseX = isSelf && engine ? engine.pos.x : target.x
+        const baseY = isSelf && engine ? engine.pos.y : target.y
+        const baseZ = isSelf && engine ? engine.pos.z : target.z
+        // Rotate & jitter the center on every tap so repeated drops land across different spots
+        const seq = ++dropSeqRef.current
+        const shiftAngle = seq * 2.39996 + Math.random() * 0.7
+        const shiftDist = seq === 1 ? 0 : 8 + Math.random() * 14
+        const x = Math.max(-116, Math.min(116, baseX + Math.cos(shiftAngle) * shiftDist))
+        const z = Math.max(-32, Math.min(160, baseZ + Math.sin(shiftAngle) * shiftDist))
         await adminDropRobuxRain({
           adminUser: u,
           targetUid: target.uid,
           targetName: target.displayName,
           x,
-          y,
+          y: baseY,
           z,
           count,
           valuePerCoin,
@@ -1524,8 +1553,6 @@ export default function GameClient() {
           text: err instanceof Error ? err.message : 'Failed to drop Robux rain.',
           id: ++toastId.current,
         })
-      } finally {
-        setAdminBusy(false)
       }
     },
     [],
@@ -1792,8 +1819,34 @@ export default function GameClient() {
         return
       }
 
+      if (cmd === '/rain' || cmd === '/snow' || cmd === '/matrix' || cmd === '/night' || cmd === '/day') {
+        if (!isAdminUser(u)) {
+          setToast({ text: 'Solo el Admin puede cambiar el clima.', id: ++toastId.current })
+          return
+        }
+        const requested = cmd.slice(1) as WeatherMode
+        const next: WeatherMode = requested === 'day' ? 'day' : weatherRef.current === requested ? 'day' : requested
+        weatherRef.current = next
+        setWeather(next)
+        const labelMap: Record<WeatherMode, string> = {
+          day: 'Clima: Día (normal)',
+          rain: 'Clima: Lluvia',
+          snow: 'Clima: Nieve',
+          matrix: 'Clima: Matrix',
+          night: 'Clima: Noche',
+        }
+        setToast({ text: labelMap[next], id: ++toastId.current })
+        playSfx('cp')
+        try {
+          await sendServerAlert(u, myName, `${WEATHER_ALERT_PREFIX}${next}`)
+        } catch {
+          // Keep weather active locally even if broadcast fails transiently
+        }
+        return
+      }
+
       setToast({
-        text: 'Commands: /fly · /invisible · /expulse @player · /alert msg',
+        text: 'Commands: /fly · /invisible · /expulse @player · /alert msg · /rain · /snow · /matrix · /night · /day',
         id: ++toastId.current,
       })
       return
@@ -1946,6 +1999,7 @@ export default function GameClient() {
               onCollectRobuxDrop={handleCollectRobuxDrop}
               shotNonce={shotNonce}
               onShotResult={handleShotResult}
+              weather={weather}
             />
           </Canvas>
         </div>

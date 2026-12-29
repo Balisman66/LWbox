@@ -1,7 +1,7 @@
 'use client'
 
-import { Check, Crown, Lock, RotateCcw, Shield, ShoppingBag, Sparkles, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { Check, ChevronLeft, ChevronRight, Crown, Lock, RotateCcw, Shield, ShoppingBag, Sparkles, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { EmoKit } from '@/lib/game/emo'
 import {
   RARITY_COLORS,
@@ -217,6 +217,29 @@ export function ShopModal({
   const [tab, setTab] = useState<ModalTab>('shop')
   const [category, setCategory] = useState<ShopCategory | 'all'>('all')
   const [previewOverride, setPreviewOverride] = useState<EquippedGear | null>(null)
+  const catScrollRef = useRef<HTMLDivElement>(null)
+  const [canScrollLeft, setCanScrollLeft] = useState(false)
+  const [canScrollRight, setCanScrollRight] = useState(false)
+
+  const updateCatScroll = useCallback(() => {
+    const el = catScrollRef.current
+    if (!el) return
+    setCanScrollLeft(el.scrollLeft > 4)
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4)
+  }, [])
+
+  useEffect(() => {
+    updateCatScroll()
+    const el = catScrollRef.current
+    if (!el) return
+    const ro = new ResizeObserver(updateCatScroll)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [updateCatScroll, tab])
+
+  const scrollCategories = useCallback((delta: number) => {
+    catScrollRef.current?.scrollBy({ left: delta, behavior: 'smooth' })
+  }, [])
 
   const ownedSet = useMemo(() => new Set(purchasedItems), [purchasedItems])
 
@@ -390,22 +413,46 @@ export function ShopModal({
             </div>
           ) : (
             <div className="flex min-h-0 flex-1 flex-col gap-3">
-              {/* Category Filter Strip */}
-              <div className="flex shrink-0 gap-1.5 overflow-x-auto pb-1">
-                {SHOP_CATEGORIES.map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setCategory(cat.id)}
-                    className={`shrink-0 rounded-xl border px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-wide transition ${
-                      category === cat.id
-                        ? 'border-white/40 bg-white text-slate-950'
-                        : 'border-white/10 bg-white/5 text-white/70 hover:bg-white/10 hover:text-white'
-                    }`}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
+              {/* Category Filter Strip with scroll arrows */}
+              <div className="relative flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => scrollCategories(-180)}
+                  disabled={!canScrollLeft}
+                  aria-label="Scroll categories left"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-30"
+                >
+                  <ChevronLeft className="h-4 w-4" aria-hidden />
+                </button>
+                <div
+                  ref={catScrollRef}
+                  onScroll={updateCatScroll}
+                  className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto scroll-smooth pb-1 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.3)_transparent]"
+                >
+                  {SHOP_CATEGORIES.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setCategory(cat.id)}
+                      className={`shrink-0 rounded-xl border px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-wide transition ${
+                        category === cat.id
+                          ? 'border-white/40 bg-white text-slate-950'
+                          : 'border-white/10 bg-white/5 text-white/70 hover:bg-white/10 hover:text-white'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => scrollCategories(180)}
+                  disabled={!canScrollRight}
+                  aria-label="Scroll categories right"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-30"
+                >
+                  <ChevronRight className="h-4 w-4" aria-hidden />
+                </button>
               </div>
 
               {/* Guest Banner */}

@@ -60,9 +60,11 @@ export function WingsGear({ id }: { id?: string }) {
 
   useFrame((state) => {
     const t = state.clock.elapsedTime
-    const flap = Math.sin(t * 2.8) * 0.16
-    if (leftRef.current) leftRef.current.rotation.y = 0.28 + flap
-    if (rightRef.current) rightRef.current.rotation.y = -0.28 - flap
+    // 0 -> swept all the way back behind torso (-1.15 rad), 1 -> swept forward to shoulder line (+0.12 rad)
+    const wave = (Math.sin(t * 3.1) + 1) * 0.5
+    const leftAngle = -1.15 + wave * 1.27
+    if (leftRef.current) leftRef.current.rotation.y = leftAngle
+    if (rightRef.current) rightRef.current.rotation.y = -leftAngle
   })
 
   if (!id) return null
@@ -117,14 +119,14 @@ export function WingsGear({ id }: { id?: string }) {
   }
 
   return (
-    <group position={[0, 0.32, -0.58]}>
-      {/* Central harness mount */}
-      <mesh geometry={G.box} material={mats.primary} scale={[0.52, 0.45, 0.18]} castShadow />
-      <group ref={leftRef} position={[-0.22, 0.08, -0.04]}>
-        {renderSide(-1)}
+    <group position={[0, 0.36, -0.78]}>
+      {/* Central harness mount clear of the back */}
+      <mesh geometry={G.box} material={mats.primary} scale={[0.56, 0.48, 0.22]} castShadow />
+      <group ref={leftRef} position={[-0.28, 0.1, -0.14]}>
+        <group position={[-0.08, 0, 0]}>{renderSide(-1)}</group>
       </group>
-      <group ref={rightRef} position={[0.22, 0.08, -0.04]}>
-        {renderSide(1)}
+      <group ref={rightRef} position={[0.28, 0.1, -0.14]}>
+        <group position={[0.08, 0, 0]}>{renderSide(1)}</group>
       </group>
     </group>
   )

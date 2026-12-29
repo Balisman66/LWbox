@@ -4,6 +4,7 @@ import { deleteDoc, doc, getDoc, serverTimestamp, setDoc } from 'firebase/firest
 import type { User } from 'firebase/auth'
 import { db } from './client'
 import { handleFirestoreError, OperationType } from './errors'
+import { normalizeMinecraftSkinToCanvas } from '@/lib/game/minecraftSkinFix'
 
 export const MINECRAFT_SKINS_COLLECTION = 'minecraftSkins'
 export const MAX_SKIN_DATA_URL_LENGTH = 32768
@@ -50,26 +51,6 @@ function loadHtmlImage(src: string): Promise<HTMLImageElement> {
 }
 
 /**
- * Copia una region espejada horizontalmente (para convertir skins clasicas 64x32 a 64x64).
- */
-function drawMirrored(
-  ctx: CanvasRenderingContext2D,
-  src: HTMLImageElement,
-  sx: number,
-  sy: number,
-  sw: number,
-  sh: number,
-  dx: number,
-  dy: number,
-) {
-  ctx.save()
-  ctx.translate(dx + sw, dy)
-  ctx.scale(-1, 1)
-  ctx.drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh)
-  ctx.restore()
-}
-
-/**
  * Valida una skin PNG original de Minecraft (64x64 moderna o 64x32 clasica),
  * la normaliza a 64x64 PNG y genera su retrato frontal estilo pixel-art.
  */
@@ -101,34 +82,7 @@ export async function validateAndNormalizeMinecraftSkinFile(
     )
   }
 
-  const canvas = document.createElement('canvas')
-  canvas.width = 64
-  canvas.height = 64
-  const ctx = canvas.getContext('2d')
-  if (!ctx) {
-    throw new Error('No se pudo inicializar el lienzo para procesar la skin.')
-  }
-  ctx.imageSmoothingEnabled = false
-  ctx.clearRect(0, 0, 64, 64)
-  ctx.drawImage(img, 0, 0, img.width, img.height, 0, 0, img.width, img.height)
-
-  if (isLegacy) {
-    // Pierna derecha (0..16, 16..32) -> Pierna izquierda (16..32, 48..64)
-    drawMirrored(ctx, img, 4, 16, 4, 4, 20, 48) // top
-    drawMirrored(ctx, img, 8, 16, 4, 4, 24, 48) // bottom
-    drawMirrored(ctx, img, 0, 20, 4, 12, 24, 52) // outer
-    drawMirrored(ctx, img, 4, 20, 4, 12, 20, 52) // front
-    drawMirrored(ctx, img, 8, 20, 4, 12, 16, 52) // inner
-    drawMirrored(ctx, img, 12, 20, 4, 12, 28, 52) // back
-
-    // Brazo derecho (40..56, 16..32) -> Brazo izquierdo (32..48, 48..64)
-    drawMirrored(ctx, img, 44, 16, 4, 4, 36, 48) // top
-    drawMirrored(ctx, img, 48, 16, 4, 4, 40, 48) // bottom
-    drawMirrored(ctx, img, 40, 20, 4, 12, 40, 52) // outer
-    drawMirrored(ctx, img, 44, 20, 4, 12, 36, 52) // front
-    drawMirrored(ctx, img, 48, 20, 4, 12, 32, 52) // inner
-    drawMirrored(ctx, img, 52, 20, 4, 12, 44, 52) // back
-  }
+  const canvas = normalizeMinecraftSkinToCanvas(img)
 
   const dataUrl = canvas.toDataURL('image/png')
   if (!PNG_DATA_URL_PATTERN.test(dataUrl) || dataUrl.length > MAX_SKIN_DATA_URL_LENGTH) {

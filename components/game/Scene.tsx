@@ -19,6 +19,7 @@ import { RemotePlayers } from './RemotePlayers'
 import { Trees } from './Trees'
 import type { RemotePlayer } from '@/lib/firebase/presence'
 import { getShopItem, type EquippedGear } from '@/lib/shop/catalog'
+import { WeatherSystem, type WeatherMode } from './WeatherSystem'
 
 export interface ShotHitResult {
   hitUid: string | null
@@ -47,6 +48,7 @@ interface Props {
   onCollectRobuxDrop?: (value: number) => void
   shotNonce?: number
   onShotResult?: (result: ShotHitResult) => void
+  weather?: WeatherMode
 }
 
 // Altura del punto de mira respecto al centro del jugador: la camara de Roblox sigue la cabeza, no el torso
@@ -183,6 +185,7 @@ export function Scene({
   onCollectRobuxDrop,
   shotNonce = 0,
   onShotResult,
+  weather = 'day',
 }: Props) {
   const { camera, scene } = useThree()
   const meshes = useRef(new Map<number, THREE.Object3D>())
@@ -208,6 +211,7 @@ export function Scene({
     init: false,
   })
   const light = useRef<THREE.DirectionalLight>(null)
+  const hemi = useRef<THREE.HemisphereLight>(null)
 
   const parts = useMemo(() => engine.parts.map((p) => p.def), [engine])
 
@@ -448,7 +452,7 @@ export function Scene({
   return (
     <>
       <fog attach="fog" args={['#c8e6f3', 165, 520]} />
-      <hemisphereLight args={['#eaf6ff', '#7d8f74', 0.72]} />
+      <hemisphereLight ref={hemi} args={['#eaf6ff', '#7d8f74', 0.72]} />
       <ambientLight intensity={0.14} />
       <directionalLight
         ref={light}
@@ -505,6 +509,13 @@ export function Scene({
       <RemotePlayers players={remotePlayers} bubbles={chatBubbles} />
       <group ref={tracerGroupRef} />
       <Guest666 engine={engine} />
+      <WeatherSystem
+        engine={engine}
+        mode={weather}
+        daySky={sky}
+        hemiRef={hemi}
+        dirLightRef={light}
+      />
     </>
   )
 }

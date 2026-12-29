@@ -274,12 +274,11 @@ export function AdminMenu({
                       <button
                         key={cnt}
                         type="button"
-                        disabled={busy}
                         onClick={() => {
                           const val = Math.max(1, Math.min(100, Math.round(Number(dropValue) || 25)))
                           onDropRobux(selectedPlayer, cnt, val)
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-yellow-400 to-amber-400 px-3.5 py-2 font-display text-xs font-extrabold text-slate-950 shadow transition hover:brightness-110 active:scale-95 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-yellow-400 to-amber-400 px-3.5 py-2 font-display text-xs font-extrabold text-slate-950 shadow transition hover:brightness-110 active:scale-95"
                       >
                         <img src="/roblox/robux.png" alt="" className="h-4 w-4" />
                         Drop {cnt} Coins
@@ -430,7 +429,7 @@ export function AdminMenu({
                     <div>
                       <h3 className="flex items-center gap-1.5 font-display text-sm font-extrabold text-cyan-300">
                         <Terminal className="h-4 w-4" aria-hidden />
-                        Command Mode (/fly, /invisible, /expulse, /alert)
+                        Command Mode (/fly, /invisible, /expulse, /alert, /rain, /snow, /matrix, /night, /day)
                       </h3>
                       <p className="mt-0.5 text-[11px] font-semibold text-white/60">
                         {selectedPlayer.isAdmin

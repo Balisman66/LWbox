@@ -48,6 +48,30 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
         config.websiteDataStore = .default()
 
+        let disableSelectionJS = """
+        (function() {
+          var style = document.createElement('style');
+          style.textContent = 'html, body, *, *::before, *::after { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; -webkit-tap-highlight-color: transparent !important; } input, textarea, select { -webkit-user-select: text !important; user-select: text !important; -webkit-touch-callout: default !important; } img { -webkit-user-drag: none !important; }';
+          document.documentElement.appendChild(style);
+          function isEditable(el) {
+            if (!el) return false;
+            var tag = (el.tagName || '').toLowerCase();
+            return tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
+          }
+          document.addEventListener('contextmenu', function(e) {
+            if (!isEditable(e.target)) e.preventDefault();
+          }, { capture: true, passive: false });
+          document.addEventListener('selectstart', function(e) {
+            if (!isEditable(e.target)) e.preventDefault();
+          }, { capture: true, passive: false });
+          document.addEventListener('dragstart', function(e) {
+            if (!isEditable(e.target)) e.preventDefault();
+          }, { capture: true, passive: false });
+        })();
+        """
+        let userScript = WKUserScript(source: disableSelectionJS, injectionTime: .atDocumentStart, forMainFrameOnly: false)
+        config.userContentController.addUserScript(userScript)
+
         let wv = WKWebView(frame: .zero, configuration: config)
         wv.translatesAutoresizingMaskIntoConstraints = false
         wv.navigationDelegate = self

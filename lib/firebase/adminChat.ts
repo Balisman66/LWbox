@@ -489,7 +489,7 @@ export function subscribeRobuxDrops(
   const q = query(
     collection(db, ROBUX_DROPS_COLLECTION),
     orderBy('createdAt', 'desc'),
-    limit(8),
+    limit(20),
   )
 
   return onSnapshot(

@@ -146,6 +146,16 @@ export function ChatPanel({
                   <span>/expulse @user</span>
                   <span className="text-white/25">·</span>
                   <span>/alert msg</span>
+                  <span className="text-white/25">·</span>
+                  <span>/rain</span>
+                  <span className="text-white/25">·</span>
+                  <span>/snow</span>
+                  <span className="text-white/25">·</span>
+                  <span>/matrix</span>
+                  <span className="text-white/25">·</span>
+                  <span>/night</span>
+                  <span className="text-white/25">·</span>
+                  <span>/day</span>
                 </div>
               )}
               <form onSubmit={(e) => void submit(e)} className="flex items-center gap-1.5 p-2">
