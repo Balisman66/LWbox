@@ -224,17 +224,26 @@ export function ShopModal({
   const updateCatScroll = useCallback(() => {
     const el = catScrollRef.current
     if (!el) return
-    setCanScrollLeft(el.scrollLeft > 4)
-    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4)
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth)
+    setCanScrollLeft(el.scrollLeft > 2)
+    setCanScrollRight(maxScroll > 2 && el.scrollLeft < maxScroll - 2)
   }, [])
 
   useEffect(() => {
     updateCatScroll()
+    const raf = window.requestAnimationFrame(updateCatScroll)
     const el = catScrollRef.current
-    if (!el) return
-    const ro = new ResizeObserver(updateCatScroll)
-    ro.observe(el)
-    return () => ro.disconnect()
+    window.addEventListener('resize', updateCatScroll)
+    let ro: ResizeObserver | null = null
+    if (el) {
+      ro = new ResizeObserver(updateCatScroll)
+      ro.observe(el)
+    }
+    return () => {
+      window.cancelAnimationFrame(raf)
+      window.removeEventListener('resize', updateCatScroll)
+      ro?.disconnect()
+    }
   }, [updateCatScroll, tab])
 
   const scrollCategories = useCallback((delta: number) => {
@@ -279,20 +288,20 @@ export function ShopModal({
       onClick={onClose}
     >
       <section
-        className="relative flex h-full max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-3xl border-2 border-white/15 bg-[#121622] text-white shadow-2xl"
+        className="relative flex h-full max-h-[96vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border-2 border-white/15 bg-[#121622] text-white shadow-2xl sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#171c2b] px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/20 text-amber-400">
-              <ShoppingBag className="h-5 w-5" aria-hidden />
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#171c2b] px-3 py-2 sm:gap-3 sm:px-5 sm:py-2.5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/20 text-amber-400 sm:h-9 sm:w-9">
+              <ShoppingBag className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden />
             </div>
             <div>
-              <h2 className="font-display text-lg font-extrabold tracking-tight text-white sm:text-xl">
+              <h2 className="font-display text-base font-extrabold tracking-tight text-white sm:text-lg">
                 Avatar Shop
               </h2>
-              <p className="text-[11px] font-semibold text-white/55">
+              <p className="hidden text-[11px] font-semibold text-white/55 md:block">
                 Custom emo outfits, gear, balaclava, helmets &amp; weapons
               </p>
             </div>
@@ -300,7 +309,7 @@ export function ShopModal({
 
           <div className="flex items-center gap-2 sm:gap-3">
             {/* Robux Wallet */}
-            <div className="flex items-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-500/15 px-3 py-1.5 font-display text-sm font-extrabold text-amber-300">
+            <div className="flex items-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-500/15 px-2.5 py-1 font-display text-xs font-extrabold text-amber-300 sm:px-3 sm:py-1.5 sm:text-sm">
               <img src="/roblox/robux.png" alt="" aria-hidden className="h-4 w-4" />
               <span>{robux.toLocaleString()}</span>
             </div>
@@ -309,15 +318,15 @@ export function ShopModal({
               type="button"
               onClick={onClose}
               aria-label="Close Shop"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white/75 transition hover:bg-white/15 hover:text-white"
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white/75 transition hover:bg-white/15 hover:text-white sm:h-9 sm:w-9"
             >
-              <X className="h-5 w-5" aria-hidden />
+              <X className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden />
             </button>
           </div>
         </header>
 
         {/* Top Tabs */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-[#151a28] px-4 py-2 sm:px-6">
+        <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-[#151a28] px-3 py-1.5 sm:px-5 sm:py-2">
           <button
             type="button"
             onClick={() => setTab('shop')}
@@ -361,9 +370,9 @@ export function ShopModal({
         </div>
 
         {/* Body */}
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3 sm:flex-row sm:gap-4 sm:p-5">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden p-2.5 sm:flex-row sm:gap-3.5 sm:p-4">
           {/* Live 3D Avatar Preview */}
-          <div className="flex h-48 shrink-0 flex-col gap-2 sm:h-auto sm:w-64 lg:w-72">
+          <div className="flex h-40 shrink-0 flex-col gap-1.5 sm:h-auto sm:w-48 md:w-60 lg:w-72">
             <div className="min-h-0 flex-1">
               <ShopPreview3D equipped={previewEquipped} emoKit={emoKit} />
             </div>
@@ -388,7 +397,7 @@ export function ShopModal({
 
           {/* Right Pane */}
           {tab === 'admin' && isAdmin ? (
-            <div className="flex flex-1 flex-col justify-center gap-4 rounded-2xl border border-amber-400/25 bg-[#181e2e] p-6">
+            <div className="flex min-w-0 flex-1 flex-col justify-center gap-4 overflow-y-auto rounded-2xl border border-amber-400/25 bg-[#181e2e] p-5">
               <div className="flex items-center gap-2 text-amber-300">
                 <Shield className="h-6 w-6" aria-hidden />
                 <h3 className="font-display text-xl font-extrabold">Admin Economy Panel</h3>
@@ -412,12 +421,12 @@ export function ShopModal({
               </div>
             </div>
           ) : (
-            <div className="flex min-h-0 flex-1 flex-col gap-3">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2.5 overflow-hidden">
               {/* Category Filter Strip with scroll arrows */}
-              <div className="relative flex shrink-0 items-center gap-1.5">
+              <div className="relative flex w-full min-w-0 shrink-0 items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => scrollCategories(-180)}
+                  onClick={() => scrollCategories(-160)}
                   disabled={!canScrollLeft}
                   aria-label="Scroll categories left"
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-30"
@@ -427,7 +436,7 @@ export function ShopModal({
                 <div
                   ref={catScrollRef}
                   onScroll={updateCatScroll}
-                  className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto scroll-smooth pb-1 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.3)_transparent]"
+                  className="flex w-0 min-w-0 flex-1 gap-1.5 overflow-x-auto overscroll-x-contain scroll-smooth pb-1 [-webkit-overflow-scrolling:touch] [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.35)_transparent]"
                 >
                   {SHOP_CATEGORIES.map((cat) => (
                     <button
@@ -446,7 +455,7 @@ export function ShopModal({
                 </div>
                 <button
                   type="button"
-                  onClick={() => scrollCategories(180)}
+                  onClick={() => scrollCategories(160)}
                   disabled={!canScrollRight}
                   aria-label="Scroll categories right"
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-30"
@@ -457,8 +466,8 @@ export function ShopModal({
 
               {/* Guest Banner */}
               {!isSignedIn && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-400/30 bg-sky-500/15 px-4 py-2.5 text-xs font-bold text-sky-100">
-                  <span className="inline-flex items-center gap-1.5">
+                <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-400/30 bg-sky-500/15 px-3 py-2 text-xs font-bold text-sky-100">
+                  <span className="inline-flex min-w-0 items-center gap-1.5">
                     <Lock className="h-4 w-4 shrink-0 text-sky-300" aria-hidden />
                     Sign in with Google to buy items, earn Robux &amp; save your outfit.
                   </span>
@@ -473,9 +482,9 @@ export function ShopModal({
               )}
 
               {/* Item Grid */}
-              <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+              <div className="min-h-0 w-full min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pr-1.5 [-webkit-overflow-scrolling:touch] [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.35)_transparent]">
                 {visibleItems.length === 0 ? (
-                  <div className="flex h-full min-h-[200px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-6 text-center">
+                  <div className="flex h-full min-h-[160px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-6 text-center">
                     <Sparkles className="h-8 w-8 text-white/30" aria-hidden />
                     <p className="mt-2 font-display text-base font-extrabold text-white/80">
                       {tab === 'purchased' ? 'No Purchased Items Yet' : 'No Items Here'}
@@ -487,7 +496,7 @@ export function ShopModal({
                     </p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 lg:grid-cols-4">
+                  <div className="grid w-full min-w-0 grid-cols-2 gap-2.5 pb-2 md:grid-cols-3 lg:grid-cols-4">
                     {visibleItems.map((item) => {
                       const owned = ownedSet.has(item.id)
                       const isEquipped = equipped[item.slot] === item.id
@@ -500,7 +509,7 @@ export function ShopModal({
                           key={item.id}
                           onMouseEnter={() => handlePreview(item)}
                           onMouseLeave={() => handlePreview(null)}
-                          className={`group flex flex-col overflow-hidden rounded-2xl border bg-[#192032] transition hover:-translate-y-0.5 hover:border-white/35 ${
+                          className={`group flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-[#192032] transition hover:-translate-y-0.5 hover:border-white/35 ${
                             isEquipped ? 'border-emerald-400/70 ring-1 ring-emerald-400/35' : rarity.border
                           }`}
                         >

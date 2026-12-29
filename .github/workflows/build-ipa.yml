@@ -59,12 +59,18 @@ jobs:
           import json
           with open("ios/App/web/bootloader/Roblox_Loading.json", "r", encoding="utf-8") as f:
               data = json.load(f)
+          # Remove solid gray background layers (ty == 1, e.g. "Gray Solid 1") so it renders cleanly on dark bg
+          layers = [l for l in data.get("layers", []) if l.get("ty") != 1]
+          # Bring white logo layer to the very front (index 0 renders on top in Lottie)
+          logo_layers = [l for l in layers if "logo" in str(l.get("nm", "")).lower()]
+          other_layers = [l for l in layers if "logo" not in str(l.get("nm", "")).lower()]
+          data["layers"] = logo_layers + other_layers
           # Wrap as JS global so WKWebView file:// loads with zero CORS errors
           with open("ios/App/web/bootloader/bootloader-data.js", "w", encoding="utf-8") as out:
               out.write("window.__BOOTLOADER_ANIM__ = ")
               json.dump(data, out, separators=(",", ":"))
               out.write(";\n")
-          print(f"Bootloader Lottie OK ({data.get('w')}x{data.get('h')}, {data.get('fr')}fps)")
+          print(f"Bootloader Lottie OK ({data.get('w')}x{data.get('h')}, {data.get('fr')}fps, layers={len(data['layers'])})")
           PY
 
           # Bundle lottie-web locally so the bootloader works offline immediately on launch
@@ -94,7 +100,7 @@ jobs:
                 width: 100%;
                 height: 100%;
                 overflow: hidden;
-                background: radial-gradient(circle at 50% 45%, #161f30 0%, #0b0f17 65%, #070a10 100%);
+                background: radial-gradient(circle at 50% 46%, #141c2c 0%, #0b0f17 65%, #070a10 100%);
                 display: flex;
                 align-items: center;
                 justify-content: center;
@@ -105,19 +111,26 @@ jobs:
                 flex-direction: column;
                 align-items: center;
                 justify-content: center;
-                gap: 14px;
+                gap: 6px;
+                width: 100%;
+                height: 100%;
               }
               #lottie {
-                width: min(52vh, 250px);
-                height: min(52vh, 250px);
+                width: min(82vh, 420px);
+                height: min(82vh, 420px);
                 display: flex;
                 align-items: center;
                 justify-content: center;
+                background: transparent;
+                overflow: visible;
               }
               #lottie svg {
                 width: 100% !important;
                 height: 100% !important;
                 display: block;
+                overflow: visible;
+                transform: scale(1.38);
+                transform-origin: center center;
               }
               .fallback {
                 width: 56px;
@@ -128,10 +141,13 @@ jobs:
                 animation: spin 0.9s linear infinite;
               }
               .label {
-                color: rgba(255, 255, 255, 0.72);
+                position: relative;
+                z-index: 2;
+                margin-top: -12px;
+                color: rgba(255, 255, 255, 0.78);
                 font-size: 13px;
                 font-weight: 700;
-                letter-spacing: 0.22em;
+                letter-spacing: 0.24em;
                 text-transform: uppercase;
               }
               @keyframes spin {

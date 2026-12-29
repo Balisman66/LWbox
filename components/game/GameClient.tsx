@@ -1522,23 +1522,18 @@ export default function GameClient() {
       const u = userRef.current
       const engine = engineRef.current
       if (!u || !isAdminUser(u)) return
+      setAdminBusy(true)
       try {
         const isSelf = target.uid === u.uid
-        const baseX = isSelf && engine ? engine.pos.x : target.x
-        const baseY = isSelf && engine ? engine.pos.y : target.y
-        const baseZ = isSelf && engine ? engine.pos.z : target.z
-        // Rotate & jitter the center on every tap so repeated drops land across different spots
-        const seq = ++dropSeqRef.current
-        const shiftAngle = seq * 2.39996 + Math.random() * 0.7
-        const shiftDist = seq === 1 ? 0 : 8 + Math.random() * 14
-        const x = Math.max(-116, Math.min(116, baseX + Math.cos(shiftAngle) * shiftDist))
-        const z = Math.max(-32, Math.min(160, baseZ + Math.sin(shiftAngle) * shiftDist))
+        const x = isSelf && engine ? engine.pos.x : target.x
+        const y = isSelf && engine ? engine.pos.y : target.y
+        const z = isSelf && engine ? engine.pos.z : target.z
         await adminDropRobuxRain({
           adminUser: u,
           targetUid: target.uid,
           targetName: target.displayName,
           x,
-          y: baseY,
+          y,
           z,
           count,
           valuePerCoin,
@@ -1553,6 +1548,8 @@ export default function GameClient() {
           text: err instanceof Error ? err.message : 'Failed to drop Robux rain.',
           id: ++toastId.current,
         })
+      } finally {
+        setAdminBusy(false)
       }
     },
     [],
@@ -1563,13 +1560,15 @@ export default function GameClient() {
       const u = userRef.current
       const engine = engineRef.current
       if (!u || !isAdminUser(u)) return
-      setAdminBusy(true)
       try {
         const isSelf = target.uid === u.uid
         const px = isSelf && engine ? engine.pos.x : target.x
         const py = isSelf && engine ? engine.pos.y : target.y
         const pz = isSelf && engine ? engine.pos.z : target.z
-        const spot = pickRandomFarSpot(px, py, pz)
+        // Rotate around the target on every tap so rapid clicks scatter coins in different positions
+        const seq = ++dropSeqRef.current
+        const preferredAngle = seq * 2.39996 + Math.random() * 0.45
+        const spot = pickRandomFarSpot(px, py, pz, preferredAngle)
         await adminDropRobuxRain({
           adminUser: u,
           targetUid: target.uid,
@@ -1583,7 +1582,7 @@ export default function GameClient() {
         playSfx('win')
         const dropDist = Math.round(Math.hypot(spot.x - px, spot.z - pz))
         setToast({
-          text: `Dropped 1 coin nearby (~${dropDist} ft · ${spot.zone})!`,
+          text: `Dropped 1 coin (~${dropDist} ft · ${spot.zone})!`,
           id: ++toastId.current,
         })
       } catch (err) {
@@ -1591,8 +1590,6 @@ export default function GameClient() {
           text: err instanceof Error ? err.message : 'Failed to drop random coin.',
           id: ++toastId.current,
         })
-      } finally {
-        setAdminBusy(false)
       }
     },
     [],

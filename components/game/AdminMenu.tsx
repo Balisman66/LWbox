@@ -274,11 +274,12 @@ export function AdminMenu({
                       <button
                         key={cnt}
                         type="button"
+                        disabled={busy}
                         onClick={() => {
                           const val = Math.max(1, Math.min(100, Math.round(Number(dropValue) || 25)))
                           onDropRobux(selectedPlayer, cnt, val)
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-yellow-400 to-amber-400 px-3.5 py-2 font-display text-xs font-extrabold text-slate-950 shadow transition hover:brightness-110 active:scale-95"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-yellow-400 to-amber-400 px-3.5 py-2 font-display text-xs font-extrabold text-slate-950 shadow transition hover:brightness-110 active:scale-95 disabled:opacity-50"
                       >
                         <img src="/roblox/robux.png" alt="" className="h-4 w-4" />
                         Drop {cnt} Coins
@@ -286,15 +287,14 @@ export function AdminMenu({
                     ))}
                     <button
                       type="button"
-                      disabled={busy}
                       onClick={() => {
                         const val = Math.max(1, Math.min(100, Math.round(Number(dropValue) || 25)))
                         onDropRandomCoin(selectedPlayer, val)
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-yellow-300/60 bg-slate-950/75 px-3.5 py-2 font-display text-xs font-extrabold text-yellow-200 shadow transition hover:bg-yellow-500/20 active:scale-95 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-yellow-300/60 bg-slate-950/75 px-3.5 py-2 font-display text-xs font-extrabold text-yellow-200 shadow transition hover:bg-yellow-500/20 active:scale-95"
                     >
                       <Compass className="h-4 w-4 text-yellow-300" aria-hidden />
-                      Drop 1 Random Coin (5–12 ft)
+                      Drop 1 Random Coin (14–28 ft)
                     </button>
                   </div>
                 </div>

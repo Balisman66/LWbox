@@ -109,16 +109,24 @@ const SAFE_DROP_ZONES: readonly {
   { minX: -8, maxX: 8, minZ: -244, maxZ: -232, groundY: 12.4, zone: 'Trophy Plaza' },
 ]
 
-const NEAR_DROP_MIN_DIST = 5
-const NEAR_DROP_MAX_DIST = 12
+const NEAR_DROP_MIN_DIST = 14
+const NEAR_DROP_MAX_DIST = 28
 
-export function pickRandomFarSpot(px: number, py: number, pz: number): RandomDropSpot {
+export function pickRandomFarSpot(
+  px: number,
+  py: number,
+  pz: number,
+  preferredAngle?: number,
+): RandomDropSpot {
   const sameLevelZones = SAFE_DROP_ZONES.filter((z) => Math.abs(z.groundY - py) <= 8)
 
-  // Try ring samples 5 to 12 studs (feet) around the target player on the same safe level
+  // Try ring samples 14 to 28 studs around the target player on the same safe level (outside magnet range)
   const candidates: RandomDropSpot[] = []
   for (let i = 0; i < 64; i++) {
-    const angle = Math.random() * Math.PI * 2
+    const angle =
+      preferredAngle !== undefined && i < 20
+        ? preferredAngle + (Math.random() - 0.5) * 0.9
+        : Math.random() * Math.PI * 2
     const dist = NEAR_DROP_MIN_DIST + Math.random() * (NEAR_DROP_MAX_DIST - NEAR_DROP_MIN_DIST)
     const x = Math.round((px + Math.cos(angle) * dist) * 10) / 10
     const rz = Math.round((pz + Math.sin(angle) * dist) * 10) / 10
@@ -133,7 +141,7 @@ export function pickRandomFarSpot(px: number, py: number, pz: number): RandomDro
     return candidates[Math.floor(Math.random() * candidates.length)]
   }
 
-  // Fallback for narrow bridges/platforms: stay within 5-16 studs inside the nearest safe zone
+  // Fallback for narrow bridges/platforms: stay within 14-28 studs inside the nearest safe zone
   const nearestZone = [...(sameLevelZones.length ? sameLevelZones : SAFE_DROP_ZONES)].sort((a, b) => {
     const ax = Math.max(a.minX, Math.min(a.maxX, px))
     const az = Math.max(a.minZ, Math.min(a.maxZ, pz))
@@ -147,7 +155,7 @@ export function pickRandomFarSpot(px: number, py: number, pz: number): RandomDro
       const rx = nearestZone.minX + Math.random() * (nearestZone.maxX - nearestZone.minX)
       const rz = nearestZone.minZ + Math.random() * (nearestZone.maxZ - nearestZone.minZ)
       const d = Math.hypot(rx - px, rz - pz)
-      if (d >= NEAR_DROP_MIN_DIST && d <= 16 && !isInsideAnyHouse(rx, rz)) {
+      if (d >= NEAR_DROP_MIN_DIST && d <= NEAR_DROP_MAX_DIST && !isInsideAnyHouse(rx, rz)) {
         return {
           x: Math.round(rx * 10) / 10,
           y: nearestZone.groundY,
@@ -158,14 +166,14 @@ export function pickRandomFarSpot(px: number, py: number, pz: number): RandomDro
     }
   }
 
-  // Final guarantee: 6 studs near the player, outside house colliders
-  const safeAngle = Math.random() * Math.PI * 2
-  const fx = Math.round(Math.max(-124, Math.min(124, px + Math.cos(safeAngle) * 6)) * 10) / 10
-  const fz = Math.round(Math.max(-38, Math.min(168, pz + Math.sin(safeAngle) * 6)) * 10) / 10
+  // Final guarantee: 16 studs away from player, outside house colliders
+  const safeAngle = preferredAngle ?? Math.random() * Math.PI * 2
+  const fx = Math.round(Math.max(-124, Math.min(124, px + Math.cos(safeAngle) * 16)) * 10) / 10
+  const fz = Math.round(Math.max(-38, Math.min(168, pz + Math.sin(safeAngle) * 16)) * 10) / 10
   if (!isInsideAnyHouse(fx, fz)) {
     return { x: fx, y: Math.max(0.4, py - 2.2), z: fz, zone: 'Nearby' }
   }
-  return { x: Math.round((px + 6) * 10) / 10, y: Math.max(0.4, py - 2.2), z: Math.round(pz * 10) / 10, zone: 'Nearby' }
+  return { x: Math.round((px + 16) * 10) / 10, y: Math.max(0.4, py - 2.2), z: Math.round(pz * 10) / 10, zone: 'Nearby' }
 }
 
 export interface ChatMessageRecord {

@@ -143,15 +143,15 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         bootloaderView = bv
         bv.loadFileURL(htmlURL, allowingReadAccessTo: htmlURL.deletingLastPathComponent())
 
-        // Allow at least one full loop (~1.85s @ 60fps) of Roblox_Loading.json
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+        // Keep bootloader visible ~2.6 full loops (~1.85s each @ 60fps) so the Lottie animation can be appreciated
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.8) { [weak self] in
             guard let self = self else { return }
             self.minBootElapsed = true
             self.tryDismissBootloader()
         }
 
         // Safety fallback so users never get stuck if a page load stalls
-        DispatchQueue.main.asyncAfter(deadline: .now() + 10.0) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12.0) { [weak self] in
             self?.dismissBootloader(immediate: false)
         }
     }

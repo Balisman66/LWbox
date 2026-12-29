@@ -17,6 +17,7 @@ interface RainCoin {
   vy: number
   groundY: number
   bounced: boolean
+  isSingle: boolean
   value: number
   bornAt: number
   lifetime: number
@@ -27,14 +28,14 @@ interface RainCoin {
   collectedAt: number
 }
 
-const COIN_RADIUS_MIN = 12.0
-const COIN_RADIUS_MAX = 28.0
+const COIN_RADIUS_MAX = 11.5
 const RAIN_GRAVITY = 44
-const MAGNET_RADIUS = 5.8
+const MAGNET_RADIUS = 10.5
+const SINGLE_MAGNET_RADIUS = 5.5
 const MAGNET_ACCEL = 135
 const MAGNET_MAX_SPEED = 64
 const MAGNET_PICKUP = 1.9
-const COIN_LIFETIME = 36
+const COIN_LIFETIME = 28
 const SINGLE_DROP_LIFETIME = 90
 
 function deterministicRand(seed: number): number {
@@ -126,23 +127,20 @@ export function RobuxRain({
       const seedBase = drop.id.split('').reduce((a, ch) => a + ch.charCodeAt(0), 0)
 
       const isSingleRandom = count === 1
-      const dropAngleOffset = deterministicRand(seedBase * 1.37 + 9.1) * Math.PI * 2
-      const dropRadiusBoost = isSingleRandom ? 0 : deterministicRand(seedBase * 2.13 + 4.7) * 8
 
       for (let i = 0; i < count; i++) {
         const r1 = deterministicRand(seedBase + i * 3.17)
         const r2 = deterministicRand(seedBase + i * 7.73)
         const r3 = deterministicRand(seedBase + i * 13.31)
 
-        // All rain coins land outside player magnet range across a wide scattered ring; each drop gets a distinct offset.
-        const angle = dropAngleOffset + (i / count) * Math.PI * 2 + (r1 - 0.5) * 0.9
-        const radius = isSingleRandom
-          ? 0
-          : COIN_RADIUS_MIN + dropRadiusBoost * 0.35 + Math.sqrt(r2) * (COIN_RADIUS_MAX - COIN_RADIUS_MIN)
+        // Multi-coin Sky Rain keeps its original behavior (first 2 coins drop right on head, rest in 0..11.5 ring).
+        // Single random coin drops exactly at the chosen far-away spot.
+        const angle = r1 * Math.PI * 2
+        const radius = isSingleRandom || i < 2 ? 0 : Math.sqrt(r2) * COIN_RADIUS_MAX
 
-        const x = Math.max(-124, Math.min(124, drop.x + Math.cos(angle) * radius))
-        const z = Math.max(-38, Math.min(168, drop.z + Math.sin(angle) * radius))
-        const startY = isSingleRandom ? drop.y + 24 : drop.y + 20 + i * 0.55 + r3 * 16
+        const x = drop.x + Math.cos(angle) * radius
+        const z = drop.z + Math.sin(angle) * radius
+        const startY = isSingleRandom ? drop.y + 24 : drop.y + 18 + i * 0.45 + r3 * 14
         const groundY = isSingleRandom ? drop.y + 1.8 : drop.y - 0.4
 
         const mesh = new THREE.Mesh(shared.geo, shared.mats)
@@ -170,6 +168,7 @@ export function RobuxRain({
           vy: -2 - r3 * 6,
           groundY,
           bounced: false,
+          isSingle: isSingleRandom,
           value: Math.max(1, Math.min(100, Math.round(drop.valuePerCoin))),
           bornAt: engine.clock,
           lifetime: isSingleRandom ? SINGLE_DROP_LIFETIME : COIN_LIFETIME,
@@ -256,9 +255,16 @@ export function RobuxRain({
         }
 
         const dist = Math.hypot(px - c.x, py - c.y, pz - c.z)
-        if (engine.started && c.bounced && dist < MAGNET_RADIUS && c.y <= c.groundY + 4.5) {
-          c.attract = true
-          c.attractSpeed = 10
+        if (engine.started) {
+          if (c.isSingle) {
+            if (c.bounced && dist < SINGLE_MAGNET_RADIUS && c.y <= c.groundY + 4.5) {
+              c.attract = true
+              c.attractSpeed = 10
+            }
+          } else if (dist < MAGNET_RADIUS && c.y <= c.groundY + 14) {
+            c.attract = true
+            c.attractSpeed = 10
+          }
         }
       }
 
