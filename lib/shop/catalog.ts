@@ -331,6 +331,30 @@ export const SHOP_CATALOG: readonly ShopItem[] = [
     accentColor: '#ef4444',
     secondaryColor: '#39d0ff',
   },
+  {
+    id: 'cap-red-horns-666',
+    name: 'Red Horns 666',
+    category: 'caps',
+    slot: 'cap',
+    price: 15000,
+    rarity: 'Legendary',
+    description: 'Cuernos rojos animados 2D tridimensionales visibles igual de frente y atrás, con el número 666 en rojo desintegrándose por fuego.',
+    primaryColor: '#991b1b',
+    accentColor: '#ff2e2e',
+    secondaryColor: '#ff9c33',
+  },
+  {
+    id: 'cap-red-horns-666-v2',
+    name: 'Red Horns 666 V2',
+    category: 'caps',
+    slot: 'cap',
+    price: 20000,
+    rarity: 'Legendary',
+    description: 'Versión 2 con el webp 2D animado real en relieve tridimensional frente y atrás, halo rúnico giratorio, tres 6 orbitando y 666 con pulso de plasma radial y glitch carmesí.',
+    primaryColor: '#8b0024',
+    accentColor: '#ff1744',
+    secondaryColor: '#ffd166',
+  },
 
   // ---- BACKPACKS ----
   {
@@ -568,6 +592,18 @@ export const SHOP_CATALOG: readonly ShopItem[] = [
     primaryColor: '#1e2024',
     accentColor: '#f59e0b',
     secondaryColor: '#52525b',
+  },
+  {
+    id: 'mask-badboy-cigarette',
+    name: 'Bad Boy Cigarette',
+    category: 'masks',
+    slot: 'mask',
+    price: 5000,
+    rarity: 'Legendary',
+    description: 'Cigarro fino clásico en diagonal estilo bad boy con filtro naranja detrás, cuerpo blanco, brasa pulsante y humo real esparciéndose desde la punta.',
+    primaryColor: '#f5f2eb',
+    accentColor: '#d97724',
+    secondaryColor: '#ff4812',
   },
 
   // ---- MILITARY HELMETS ----

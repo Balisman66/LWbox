@@ -20,6 +20,21 @@ function ItemArt({ item }: { item: ShopItem }) {
   const c2 = item.accentColor
   const c3 = item.secondaryColor ?? '#334155'
 
+  if (item.id === 'cap-red-horns-666-v2') {
+    return (
+      <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[radial-gradient(circle_at_50%_45%,rgba(255,23,68,0.34),rgba(15,23,42,0)_72%)]">
+        <span className="pointer-events-none absolute top-1 text-center font-black tracking-widest text-[#ff2952] drop-shadow-[0_0_8px_rgba(255,23,68,0.95)] text-[13px]">
+          666 V2
+        </span>
+        <img
+          src="/assets/aistudio/redhorn_06899fd4.webp"
+          alt="Red Horns 666 V2"
+          className="mt-2 h-[78%] w-[88%] object-contain drop-shadow-[0_0_10px_rgba(255,40,70,0.65)]"
+        />
+      </div>
+    )
+  }
+
   return (
     <svg viewBox="0 0 120 100" className="h-full w-full" aria-hidden>
       <defs>
@@ -130,6 +145,19 @@ function ItemArt({ item }: { item: ShopItem }) {
               <circle cx="84" cy="24" r="2.2" fill={c3} />
               <circle cx="34" cy="60" r="2" fill={c3} />
             </>
+          ) : item.id === 'cap-red-horns-666' ? (
+            <>
+              {/* Cuernos rojos */}
+              <path d="M46 72 Q30 62 18 32 Q32 48 48 56 Z" fill={c1} stroke={c2} strokeWidth="2" />
+              <path d="M74 72 Q90 62 102 32 Q88 48 72 56 Z" fill={c1} stroke={c2} strokeWidth="2" />
+              {/* 666 en rojo ardiente */}
+              <text x="60" y="42" textAnchor="middle" fill={c2} stroke={c3} strokeWidth="0.9" fontSize="22" fontWeight="900" fontFamily="Arial Black, sans-serif">666</text>
+              {/* Chispas de fuego */}
+              <circle cx="40" cy="20" r="2.4" fill={c3} />
+              <circle cx="62" cy="14" r="2.8" fill="#ffd24d" />
+              <circle cx="80" cy="22" r="2.2" fill={c2} />
+              <circle cx="52" cy="26" r="1.8" fill={c3} />
+            </>
           ) : (
             <>
               <path d="M28 58 Q28 24 60 24 Q92 24 92 58 Z" fill={c1} stroke={c2} strokeWidth="2" />
@@ -211,6 +239,23 @@ function ItemArt({ item }: { item: ShopItem }) {
               <circle cx="68" cy="41" r="4" fill="#f8fafc" />
               <circle cx="52" cy="41" r="2" fill="#09090b" />
               <circle cx="68" cy="41" r="2" fill="#09090b" />
+            </>
+          ) : item.id === 'mask-badboy-cigarette' ? (
+            <>
+              {/* Humo saliendo en diagonal desde la punta encendida */}
+              <path d="M84 54 Q92 42 84 30 Q78 20 90 10" fill="none" stroke="#e2e8f0" strokeWidth="4.5" strokeLinecap="round" opacity="0.58" />
+              <path d="M88 52 Q100 40 96 26 Q92 16 104 12" fill="none" stroke="#cbd5e1" strokeWidth="3" strokeLinecap="round" opacity="0.4" />
+              <circle cx="88" cy="24" r="5" fill="#e2e8f0" opacity="0.28" />
+              <circle cx="96" cy="15" r="6" fill="#f1f5f9" opacity="0.22" />
+              {/* Cigarro fino en diagonal: filtro naranja -> aro dorado -> papel blanco -> ceniza -> brasa */}
+              <g transform="rotate(18 54 58)">
+                <rect x="18" y="53" width="24" height="10" rx="2" fill={c2} />
+                <rect x="41" y="53" width="3" height="10" fill="#e6b86a" />
+                <rect x="44" y="53" width="40" height="10" fill={c1} stroke="#d6d3cb" strokeWidth="0.8" />
+                <rect x="84" y="53.5" width="6" height="9" fill="#6b6663" />
+                <ellipse cx="91" cy="58" rx="3.2" ry="4.5" fill={c3} />
+                <ellipse cx="91.5" cy="58" rx="1.6" ry="2.6" fill="#ffd166" />
+              </g>
             </>
           ) : (
             <>
