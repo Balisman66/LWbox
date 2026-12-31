@@ -3,6 +3,7 @@
 import { useImperativeHandle, useMemo, useRef, type Ref } from 'react'
 import * as THREE from 'three'
 import { PLAYER_HALF, WALK_SPEED, type GameEngine } from '@/lib/game/engine'
+import { evaluateAnimationPose } from '@/lib/game/animations'
 import type { EmoKit } from '@/lib/game/emo'
 import type { EquippedGear } from '@/lib/shop/catalog'
 import { getPantsMaterials, getShirtMaterials, type OutfitMaterialSet } from '@/lib/shop/textures'
@@ -41,6 +42,15 @@ const GEO = {
   shackle: new THREE.TorusGeometry(0.062, 0.02, 6, 12, Math.PI),
   band: new THREE.BoxGeometry(1.07, 0.15, 1.07),
   stud: new THREE.ConeGeometry(0.055, 0.1, 4),
+  clubShaft: new THREE.CylinderGeometry(0.04, 0.048, 3.2, 8),
+  clubGrip: new THREE.CylinderGeometry(0.062, 0.056, 0.72, 8),
+  clubHead: new THREE.BoxGeometry(0.22, 0.28, 0.62),
+}
+
+const MAT_GOLF = {
+  shaft: new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.9, roughness: 0.2 }),
+  grip: new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.85 }),
+  head: new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.95, roughness: 0.16 }),
 }
 
 type V3 = [number, number, number]
@@ -65,11 +75,13 @@ function PieceBody({
   kit,
   equipped,
   outfitMats,
+  variant = 'boy',
 }: {
   id: PieceId
   kit: EmoKit
   equipped: EquippedGear
   outfitMats: OutfitMaterialSet
+  variant?: 'boy' | 'girl'
 }) {
   const chain = useMemo(() => {
     const links: { p: V3; r: V3 }[] = []
@@ -99,13 +111,31 @@ function PieceBody({
             ))}
           </>
         )}
-        {!hasCustomNeck && (
+        {!hasCustomNeck &&
+          (variant === 'girl' ? (
+            <>
+              {/* choker gotico con dije plateado */}
+              <mesh geometry={GEO.unit} material={kit.dark} position={[0, 0.96, 0.04]} scale={[0.98, 0.14, 0.96]} castShadow />
+              <mesh geometry={GEO.shackle} material={kit.metal} position={[0, 0.87, 0.53]} rotation={[Math.PI, 0, 0]} />
+              {[-0.3, -0.15, 0.15, 0.3].map((x) => (
+                <mesh key={x} geometry={GEO.stud} material={kit.metal} position={[x, 0.96, 0.54]} rotation={[Math.PI / 2, 0, 0]} />
+              ))}
+            </>
+          ) : (
+            <>
+              {chain.map((l, i) => (
+                <mesh key={i} geometry={GEO.link} material={kit.metal} position={l.p} rotation={l.r} castShadow />
+              ))}
+              <mesh geometry={GEO.lock} material={kit.metal} position={[0, 0.62, 0.56]} castShadow />
+              <mesh geometry={GEO.shackle} material={kit.metal} position={[0, 0.715, 0.56]} />
+            </>
+          ))}
+        {variant === 'girl' && !hasCustomShirt && (
           <>
-            {chain.map((l, i) => (
-              <mesh key={i} geometry={GEO.link} material={kit.metal} position={l.p} rotation={l.r} castShadow />
-            ))}
-            <mesh geometry={GEO.lock} material={kit.metal} position={[0, 0.62, 0.56]} castShadow />
-            <mesh geometry={GEO.shackle} material={kit.metal} position={[0, 0.715, 0.56]} />
+            {/* detalle de cinturon con tachuelas + borde plisado */}
+            <mesh geometry={GEO.unit} material={kit.dark} position={[0, -0.82, 0]} scale={[2.06, 0.14, 1.08]} castShadow />
+            <mesh geometry={GEO.unit} material={kit.metal} position={[0, -0.82, 0.55]} scale={[0.26, 0.16, 0.06]} />
+            <mesh geometry={GEO.unit} material={kit.dark} position={[0, -0.96, 0]} scale={[2.12, 0.18, 1.14]} castShadow />
           </>
         )}
         <WingsGear id={equipped.wings} />
@@ -120,7 +150,34 @@ function PieceBody({
     return (
       <group>
         {!equipped.head && <mesh geometry={GEO.head} material={kit.head} castShadow receiveShadow />}
-        {!hideHair && (
+        {!hideHair && variant === 'girl' && (
+          <>
+            {/* pelo largo mujer emo: casquete con volumen, melena trasera, mechones laterales largos, flequillo magenta y horquillas */}
+            <mesh geometry={GEO.unit} material={kit.hair} position={[0, 0.45, -0.02]} scale={[1.5, 0.54, 1.5]} castShadow />
+            <Strand m={kit.hair} p={[0, 0.64, -0.06]} s={[1.18, 0.24, 1.2]} />
+            {/* cortina trasera larga */}
+            <mesh geometry={GEO.unit} material={kit.hair} position={[0, -0.45, -0.74]} scale={[1.56, 1.88, 0.34]} castShadow />
+            <Strand m={kit.hair} p={[-0.58, -1.28, -0.78]} r={[0.08, 0, 0.08]} s={[0.46, 0.62, 0.28]} />
+            <Strand m={kit.hair} p={[0, -1.36, -0.8]} r={[0.08, 0, 0]} s={[0.68, 0.72, 0.28]} />
+            <Strand m={kit.hair} p={[0.58, -1.28, -0.78]} r={[0.08, 0, -0.08]} s={[0.46, 0.62, 0.28]} />
+            {/* laterales largos enmarcando el rostro */}
+            <Strand m={kit.hair} p={[-0.7, -0.1, -0.08]} s={[0.24, 1.12, 1.18]} />
+            <Strand m={kit.hair} p={[0.7, -0.1, -0.08]} s={[0.24, 1.12, 1.18]} />
+            <Strand m={kit.hair} p={[-0.7, -0.76, 0.62]} r={[0.04, 0, 0.05]} s={[0.28, 1.24, 0.28]} />
+            <Strand m={kit.hair} p={[0.7, -0.76, 0.62]} r={[0.04, 0, -0.05]} s={[0.28, 1.24, 0.28]} />
+            <Strand m={kit.hair} p={[-0.64, -1.25, 0.66]} r={[0.06, 0, -0.12]} s={[0.24, 0.56, 0.24]} />
+            <Strand m={kit.hair} p={[0.64, -1.25, 0.66]} r={[0.06, 0, 0.12]} s={[0.24, 0.56, 0.24]} />
+            {/* flequillo largo con mechon magenta-violeta */}
+            <Strand m={kit.hair} p={[0.16, 0.36, 0.68]} r={[0, 0, -0.38]} s={[1.08, 0.42, 0.2]} />
+            <Strand m={kit.hair} p={[-0.36, 0.4, 0.675]} r={[0, 0, 0.34]} s={[0.84, 0.36, 0.2]} />
+            <Strand m={kit.hairStreak} p={[0.36, 0.18, 0.72]} r={[0, 0, -0.34]} s={[0.16, 0.92, 0.14]} />
+            <Strand m={kit.hairStreak} p={[0.48, -0.06, 0.7]} r={[0, 0, -0.18]} s={[0.11, 0.76, 0.12]} />
+            {/* horquillas / clips oscuros con detalle metalico */}
+            <Strand m={kit.metal} p={[-0.5, 0.36, 0.76]} r={[0, 0, 0.42]} s={[0.3, 0.055, 0.06]} />
+            <Strand m={kit.metal} p={[-0.54, 0.26, 0.76]} r={[0, 0, 0.26]} s={[0.28, 0.055, 0.06]} />
+          </>
+        )}
+        {!hideHair && variant === 'boy' && (
           <>
             {/* pelo emo: casquete, nuca, patillas y flequillo lateral sobre un ojo */}
             <mesh geometry={GEO.unit} material={kit.hair} position={[0, 0.43, -0.02]} scale={[1.48, 0.52, 1.48]} castShadow />
@@ -222,11 +279,13 @@ export function Avatar({
   engine,
   kit,
   equipped = {},
+  variant = 'boy',
   ref,
 }: {
   engine: GameEngine
   kit: EmoKit
   equipped?: EquippedGear
+  variant?: 'boy' | 'girl'
   ref?: Ref<AvatarHandle>
 }) {
   const equippedRef = useRef(equipped)
@@ -250,6 +309,7 @@ export function Avatar({
     hipR: null as THREE.Group | null,
     knR: null as THREE.Group | null,
     debrisRoot: null as THREE.Group | null,
+    golfClub: null as THREE.Group | null,
     attached: {} as Partial<Record<PieceId, THREE.Group | null>>,
     debris: {} as Partial<Record<PieceId, THREE.Group | null>>,
   }).current
@@ -553,11 +613,39 @@ export function Avatar({
       tHeadY -= 0.16 * stagger
     }
 
-    // Raise right arm forward when holding a weapon
-    if (equippedRef.current.weapon) {
+    // Raise right arm forward when holding a weapon (unless playing an emote/dance)
+    if (equippedRef.current.weapon && !engine.activeAnim) {
       tArmRx = -1.45
       tArmRz = 0.04
       tElbR = -0.05
+    }
+
+    if (engine.activeAnim) {
+      const pose = evaluateAnimationPose(engine.activeAnim, engine.animTime)
+      tHipL = pose.hipL
+      tHipR = pose.hipR
+      tHipLz = pose.hipLz
+      tHipRz = pose.hipRz
+      tKneeL = pose.kneeL
+      tKneeR = pose.kneeR
+      tArmLx = pose.armLx
+      tArmRx = pose.armRx
+      tArmLz = pose.armLz
+      tArmRz = pose.armRz
+      tElbL = pose.elbL
+      tElbR = pose.elbR
+      tLean = pose.lean
+      tSway = pose.sway
+      tTwist = pose.twist
+      tHeadX = pose.headX
+      tHeadY = pose.headY
+      tHeadZ = pose.headZ
+      bob = pose.bob
+      headRate = 14
+    }
+
+    if (R.golfClub) {
+      R.golfClub.visible = engine.activeAnim === 'bad-golf' && S.mode === 'attached'
     }
 
     const k = 1 - Math.exp(-dt * 13)
@@ -715,52 +803,57 @@ export function Avatar({
     <group ref={(g) => { R.root = g }}>
       <group ref={(g) => { R.pelvis = g }} position={[0, 2, 0]}>
         <group ref={(g) => { R.attached.torso = g }} position={[0, 1, 0]}>
-          <PieceBody id="torso" kit={kit} equipped={equipped} outfitMats={outfitMats} />
+          <PieceBody id="torso" kit={kit} equipped={equipped} outfitMats={outfitMats} variant={variant} />
         </group>
         <group ref={(g) => { R.head = g }} position={[0, 2.5, 0]}>
           <group ref={(g) => { R.attached.head = g }} position={[0, 0.125, 0]}>
-            <PieceBody id="head" kit={kit} equipped={equipped} outfitMats={outfitMats} />
+            <PieceBody id="head" kit={kit} equipped={equipped} outfitMats={outfitMats} variant={variant} />
           </group>
         </group>
 
         <group ref={(g) => { R.shL = g }} position={[-1.5, 2, 0]}>
           <group ref={(g) => { R.attached.armUL = g }} position={[0, -0.5, 0]}>
-            <PieceBody id="armUL" kit={kit} equipped={equipped} outfitMats={outfitMats} />
+            <PieceBody id="armUL" kit={kit} equipped={equipped} outfitMats={outfitMats} variant={variant} />
           </group>
           <group ref={(g) => { R.elL = g }} position={[0, -1, 0]}>
             <group ref={(g) => { R.attached.armLL = g }} position={[0, -0.5, 0]}>
-              <PieceBody id="armLL" kit={kit} equipped={equipped} outfitMats={outfitMats} />
+              <PieceBody id="armLL" kit={kit} equipped={equipped} outfitMats={outfitMats} variant={variant} />
             </group>
           </group>
         </group>
         <group ref={(g) => { R.shR = g }} position={[1.5, 2, 0]}>
           <group ref={(g) => { R.attached.armUR = g }} position={[0, -0.5, 0]}>
-            <PieceBody id="armUR" kit={kit} equipped={equipped} outfitMats={outfitMats} />
+            <PieceBody id="armUR" kit={kit} equipped={equipped} outfitMats={outfitMats} variant={variant} />
           </group>
           <group ref={(g) => { R.elR = g }} position={[0, -1, 0]}>
             <group ref={(g) => { R.attached.armLR = g }} position={[0, -0.5, 0]}>
-              <PieceBody id="armLR" kit={kit} equipped={equipped} outfitMats={outfitMats} />
+              <PieceBody id="armLR" kit={kit} equipped={equipped} outfitMats={outfitMats} variant={variant} />
+              <group ref={(g) => { R.golfClub = g }} visible={false} position={[0, -0.35, 0.35]} rotation={[0.9, 0, 0.1]}>
+                <mesh geometry={GEO.clubGrip} material={MAT_GOLF.grip} position={[0, -0.1, 0]} castShadow />
+                <mesh geometry={GEO.clubShaft} material={MAT_GOLF.shaft} position={[0, -1.65, 0]} castShadow />
+                <mesh geometry={GEO.clubHead} material={MAT_GOLF.head} position={[0, -3.22, 0.22]} rotation={[0.2, 0, 0]} castShadow />
+              </group>
             </group>
           </group>
         </group>
 
         <group ref={(g) => { R.hipL = g }} position={[-0.5, 0, 0]}>
           <group ref={(g) => { R.attached.legUL = g }} position={[0, -0.5, 0]}>
-            <PieceBody id="legUL" kit={kit} equipped={equipped} outfitMats={outfitMats} />
+            <PieceBody id="legUL" kit={kit} equipped={equipped} outfitMats={outfitMats} variant={variant} />
           </group>
           <group ref={(g) => { R.knL = g }} position={[0, -1, 0]}>
             <group ref={(g) => { R.attached.legLL = g }} position={[0, -0.5, 0]}>
-              <PieceBody id="legLL" kit={kit} equipped={equipped} outfitMats={outfitMats} />
+              <PieceBody id="legLL" kit={kit} equipped={equipped} outfitMats={outfitMats} variant={variant} />
             </group>
           </group>
         </group>
         <group ref={(g) => { R.hipR = g }} position={[0.5, 0, 0]}>
           <group ref={(g) => { R.attached.legUR = g }} position={[0, -0.5, 0]}>
-            <PieceBody id="legUR" kit={kit} equipped={equipped} outfitMats={outfitMats} />
+            <PieceBody id="legUR" kit={kit} equipped={equipped} outfitMats={outfitMats} variant={variant} />
           </group>
           <group ref={(g) => { R.knR = g }} position={[0, -1, 0]}>
             <group ref={(g) => { R.attached.legLR = g }} position={[0, -0.5, 0]}>
-              <PieceBody id="legLR" kit={kit} equipped={equipped} outfitMats={outfitMats} />
+              <PieceBody id="legLR" kit={kit} equipped={equipped} outfitMats={outfitMats} variant={variant} />
             </group>
           </group>
         </group>
@@ -769,7 +862,7 @@ export function Avatar({
       <group ref={(g) => { R.debrisRoot = g }} visible={false}>
         {PIECE_IDS.map((id) => (
           <group key={id} ref={(g) => { R.debris[id] = g }}>
-            <PieceBody id={id} kit={kit} equipped={equipped} outfitMats={outfitMats} />
+            <PieceBody id={id} kit={kit} equipped={equipped} outfitMats={outfitMats} variant={variant} />
           </group>
         ))}
       </group>

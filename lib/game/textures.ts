@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { createEmoKit, type EmoKit } from './emo'
+import { createEmoGirlKit } from './emoGirl'
 
 export interface TextureBundle {
   studs: THREE.Texture
@@ -9,6 +10,7 @@ export interface TextureBundle {
   faceUrl: string
   robux: THREE.Texture
   emo: EmoKit
+  emoGirl: EmoKit
 }
 
 function makeCanvas(size: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -82,6 +84,7 @@ export function createTextureBundle(): TextureBundle {
   studs.wrapS = THREE.RepeatWrapping
   studs.wrapT = THREE.RepeatWrapping
   const emo = createEmoKit()
+  const emoGirl = createEmoGirlKit()
   return {
     studs,
     spawn: toTexture(drawSpawn()),
@@ -90,5 +93,6 @@ export function createTextureBundle(): TextureBundle {
     faceUrl: emo.faceUrl,
     robux: loadTexture('/roblox/robux.png'),
     emo,
+    emoGirl,
   }
 }

@@ -113,6 +113,12 @@ export function playSfx(name: string) {
     case 'equip':
       tone(520, 0, 0.06, 'sine', 0.1, 760)
       break
+    case 'wheel':
+      tone(980, 0, 0.025, 'triangle', 0.045, 760)
+      break
+    case 'emote':
+      tone(560, 0, 0.06, 'sine', 0.08, 840)
+      break
     default:
       break
   }

@@ -31,7 +31,7 @@ export const EMO = {
   print: '#ece8f4',
 }
 
-function rng(seed: number) {
+export function rng(seed: number) {
   let s = seed >>> 0
   return () => {
     s = (s * 1664525 + 1013904223) >>> 0
@@ -39,21 +39,21 @@ function rng(seed: number) {
   }
 }
 
-function makeCanvas(w: number, h = w): [HTMLCanvasElement, CanvasRenderingContext2D] {
+export function makeCanvas(w: number, h = w): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas')
   c.width = w
   c.height = h
   return [c, c.getContext('2d') as CanvasRenderingContext2D]
 }
 
-function toTex(canvas: HTMLCanvasElement): THREE.CanvasTexture {
+export function toTex(canvas: HTMLCanvasElement): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(canvas)
   t.colorSpace = THREE.SRGBColorSpace
   t.anisotropy = 8
   return t
 }
 
-function fabric(
+export function fabric(
   g: CanvasRenderingContext2D,
   w: number,
   h: number,
@@ -111,7 +111,7 @@ function fabric(
   }
 }
 
-function heartPath(g: CanvasRenderingContext2D, cx: number, cy: number, s: number) {
+export function heartPath(g: CanvasRenderingContext2D, cx: number, cy: number, s: number) {
   g.beginPath()
   g.moveTo(cx, cy + s * 0.55)
   g.bezierCurveTo(cx - s * 0.95, cy - s * 0.05, cx - s * 0.55, cy - s * 0.85, cx, cy - s * 0.26)
@@ -262,10 +262,10 @@ function drawFace(): HTMLCanvasElement {
 
 /* ------------------------------ piel ----------------------------------- */
 
-function drawSkin(seed: number): HTMLCanvasElement {
+export function drawSkin(seed: number, baseColor = EMO.skin): HTMLCanvasElement {
   const [c, g] = makeCanvas(256)
   const r = rng(seed)
-  g.fillStyle = EMO.skin
+  g.fillStyle = baseColor
   g.fillRect(0, 0, 256, 256)
   const gr = g.createLinearGradient(0, 0, 0, 256)
   gr.addColorStop(0, 'rgba(255,255,255,0.08)')

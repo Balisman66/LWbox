@@ -160,7 +160,7 @@ service cloud.firestore {
         && data.usernameSet is bool
         && data.isAdmin is bool
         && data.character is string
-        && data.character in ['emo', 'boy', 'girl', 'minecraft']
+        && data.character in ['emo', 'emo-girl', 'boy', 'girl', 'minecraft']
         && data.photoUrl is string
         && data.photoUrl.size() <= 512
         && isValidEquippedMap(data.equipped)

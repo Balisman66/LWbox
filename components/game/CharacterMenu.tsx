@@ -86,7 +86,7 @@ export function CharacterMenu({
       onClick={onClose}
     >
       <section
-        className="relative my-auto w-full max-w-2xl rounded-[28px] border-4 border-paper/80 bg-paper p-4 pt-6 shadow-2xl sm:p-7 short:max-w-3xl short:p-3 short:pt-4"
+        className="relative my-auto w-full max-w-4xl rounded-[28px] border-4 border-paper/80 bg-paper p-4 pt-6 shadow-2xl sm:p-7 short:max-w-4xl short:p-3 short:pt-4"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -118,7 +118,7 @@ export function CharacterMenu({
           </p>
         )}
 
-        <ul className="mt-4 grid grid-cols-2 items-end gap-2 sm:grid-cols-4 sm:gap-3 short:mt-2 short:grid-cols-4 short:gap-2.5">
+        <ul className="mt-4 grid grid-cols-2 items-end gap-2 sm:grid-cols-5 sm:gap-3 short:mt-2 short:grid-cols-5 short:gap-2">
           {CHARACTERS.map((c) => {
             const active = c.id === character
             const isMinecraft = c.id === 'minecraft'

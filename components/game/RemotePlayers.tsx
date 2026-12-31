@@ -26,6 +26,9 @@ interface SharedGeos {
   head: THREE.BoxGeometry
   hairCap: THREE.BoxGeometry
   hairSide: THREE.BoxGeometry
+  hairBackLong: THREE.BoxGeometry
+  hairFrontLong: THREE.BoxGeometry
+  hairStreak: THREE.BoxGeometry
   cuff: THREE.BoxGeometry
   eye: THREE.BoxGeometry
   mouth: THREE.BoxGeometry
@@ -203,6 +206,14 @@ function RemoteAvatar({
               <mesh geometry={geos.hairCap} material={pal.hair} position={[0, 0.56, -0.04]} castShadow />
               <mesh geometry={geos.hairSide} material={pal.hair} position={[-0.63, 0.08, -0.15]} castShadow />
               <mesh geometry={geos.hairSide} material={pal.hair} position={[0.63, 0.08, -0.15]} castShadow />
+              {player.character === 'emo-girl' && (
+                <>
+                  <mesh geometry={geos.hairBackLong} material={pal.hair} position={[0, -0.42, -0.7]} castShadow />
+                  <mesh geometry={geos.hairFrontLong} material={pal.hair} position={[-0.66, -0.66, 0.58]} castShadow />
+                  <mesh geometry={geos.hairFrontLong} material={pal.hair} position={[0.66, -0.66, 0.58]} castShadow />
+                  <mesh geometry={geos.hairStreak} material={pal.accent} position={[0.34, 0.2, 0.68]} rotation={[0, 0, -0.32]} />
+                </>
+              )}
             </>
           )}
           {!eq.head && eq.mask !== 'mask-black-balaclava' && (
@@ -262,6 +273,9 @@ export function RemotePlayers({
       head: new THREE.BoxGeometry(1.3, 1.24, 1.3),
       hairCap: new THREE.BoxGeometry(1.42, 0.42, 1.42),
       hairSide: new THREE.BoxGeometry(0.18, 0.9, 1.12),
+      hairBackLong: new THREE.BoxGeometry(1.48, 1.85, 0.32),
+      hairFrontLong: new THREE.BoxGeometry(0.24, 1.28, 0.3),
+      hairStreak: new THREE.BoxGeometry(0.14, 0.85, 0.12),
       cuff: new THREE.BoxGeometry(1.03, 0.24, 1.03),
       eye: new THREE.BoxGeometry(0.16, 0.2, 0.04),
       mouth: new THREE.BoxGeometry(0.36, 0.08, 0.04),
@@ -292,6 +306,15 @@ export function RemotePlayers({
         hair: std('#111216', 0.45),
         accent: std('#8f5bd6', 0.45),
         eye: std('#111114', 0.3),
+      },
+      'emo-girl': {
+        skin: std('#f1dcd6', 0.5),
+        torso: std('#171520', 0.65),
+        arm: std('#171520', 0.65),
+        leg: std('#12101a', 0.7),
+        hair: std('#0c0b13', 0.38),
+        accent: std('#c046e8', 0.4),
+        eye: std('#16101d', 0.3),
       },
       boy: {
         skin: std('#f1d1b3', 0.52),

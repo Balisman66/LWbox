@@ -480,7 +480,7 @@ export function Scene({
       <Suspense fallback={null}>
         <SpawnPad />
         <ClassicHouse />
-        {character !== 'emo' && (
+        {character !== 'emo' && character !== 'emo-girl' && (
           <ClassicAvatar
             engine={engine}
             kind={character}
@@ -490,7 +490,15 @@ export function Scene({
         )}
       </Suspense>
       <Trees />
-      {character === 'emo' && <Avatar ref={avatar} engine={engine} kit={textures.emo} equipped={equipped} />}
+      {(character === 'emo' || character === 'emo-girl') && (
+        <Avatar
+          ref={avatar}
+          engine={engine}
+          kit={character === 'emo-girl' ? textures.emoGirl : textures.emo}
+          equipped={equipped}
+          variant={character === 'emo-girl' ? 'girl' : 'boy'}
+        />
+      )}
       {localInvisible && (
         <mesh ref={ghostRingRef} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[0.95, 1.35, 24]} />

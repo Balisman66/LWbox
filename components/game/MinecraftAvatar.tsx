@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useLoader } from '@react-three/fiber'
 import * as THREE from 'three'
 import { PLAYER_HALF, WALK_SPEED, type GameEngine } from '@/lib/game/engine'
+import { evaluateAnimationPose } from '@/lib/game/animations'
 import type { EquippedGear } from '@/lib/shop/catalog'
 import { BackpackGear, HeadGear, HeldWeapon, NecklaceGear, WingsGear } from './AvatarGear'
 import { useClassicBreak, type BreakPiece, type BuiltBreak } from './ClassicBreak'
@@ -355,13 +356,34 @@ export function MinecraftAvatar({
       S.lookX = 0.1
     }
 
-    const kh = 1 - Math.exp(-dt * 8)
+    let rigLean = 0
+    let rigSway = 0
+    let rigTwist = 0
+    if (engine.activeAnim) {
+      const pose = evaluateAnimationPose(engine.activeAnim, engine.animTime)
+      armRx = pose.armRx
+      armLx = pose.armLx
+      armRz = pose.armRz
+      armLz = pose.armLz
+      legRx = -pose.hipR
+      legLx = -pose.hipL
+      S.lookY = pose.headY
+      S.lookX = pose.headX
+      rigLean = pose.lean
+      rigSway = pose.sway
+      rigTwist = pose.twist
+      bob = pose.bob
+    }
+
+    const kh = 1 - Math.exp(-dt * 12)
     S.headY += (S.lookY - S.headY) * kh
     S.headX += (S.lookX - S.headX) * kh
 
     const sq = Math.min(0.16, S.dip * 0.22)
     r.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5)
     r.position.y = bob
+    r.rotation.order = 'YXZ'
+    r.rotation.set(rigLean, rigTwist, rigSway)
 
     if (head.current) {
       head.current.rotation.y = S.headY

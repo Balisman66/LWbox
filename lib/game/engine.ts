@@ -1,4 +1,5 @@
 import type { LuaPlayerHandle, LuaWorld } from '@/lib/lua/runtime'
+import type { AnimId } from './animations'
 import type { PartDef } from './types'
 
 // Numeros clasicos del estilo Roblox: 1 stud = 1 unidad
@@ -60,6 +61,7 @@ export interface GameSnapshot {
   deaths: number
   started: boolean
   won: boolean
+  activeAnim: AnimId | null
 }
 
 export interface GameEvents {
@@ -137,6 +139,9 @@ export class GameEngine {
   immortal = false
   flying = false
   invisible = false
+  activeAnim: AnimId | null = null
+  animTime = 0
+  animNonce = 0
   private boostMult = 1
   private boostUntil = 0
 
@@ -237,6 +242,8 @@ export class GameEngine {
     this.checkpoint = 0
     this.detached = false
     this.detachTimer = 0
+    this.activeAnim = null
+    this.animTime = 0
     this.boostMult = 1
     this.boostUntil = 0
     this.respawn = { x: this.world.spawn.x, y: this.world.spawn.y, z: this.world.spawn.z }
@@ -272,6 +279,7 @@ export class GameEngine {
 
   breakApart() {
     if (!this.started || this.won || this.detached) return
+    this.activeAnim = null
     this.detached = true
     this.detachNonce += 1
     this.detachTimer = this.detachDuration
@@ -279,6 +287,18 @@ export class GameEngine {
     this.vel.x = 0
     this.vel.z = 0
     this.events.onSfx?.('break')
+  }
+
+  playAnim(id: AnimId) {
+    this.activeAnim = id
+    this.animTime = 0
+    this.animNonce += 1
+    this.events.onSfx?.('emote')
+  }
+
+  stopAnim() {
+    this.activeAnim = null
+    this.animTime = 0
   }
 
   makeLuaPlayer(): LuaPlayerHandle {
@@ -337,6 +357,8 @@ export class GameEngine {
     this.deaths += 1
     this.detached = false
     this.detachTimer = 0
+    this.activeAnim = null
+    this.animTime = 0
     this.pos = { x: this.respawn.x, y: this.respawn.y + PLAYER_HALF.y + 0.06, z: this.respawn.z }
     this.vel = { x: 0, y: 0, z: 0 }
     this.grounded = false
@@ -416,6 +438,14 @@ export class GameEngine {
     this.vel.x = moveX * speed
     this.vel.z = moveZ * speed
     if (mag > 0.05) this.targetFacing = Math.atan2(moveX, moveZ)
+    if (this.activeAnim) {
+      if (mag > 0.1 || this.input.jump || this.input.flyDown) {
+        this.activeAnim = null
+        this.animTime = 0
+      } else {
+        this.animTime += dt
+      }
+    }
     this.facing = lerpAngle(this.facing, this.targetFacing, 1 - Math.exp(-dt * 14))
 
     // arrastre de plataformas moviles
@@ -601,6 +631,7 @@ export class GameEngine {
       deaths: this.deaths,
       started: this.started,
       won: this.won,
+      activeAnim: this.activeAnim,
     }
   }
 }

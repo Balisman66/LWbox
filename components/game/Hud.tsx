@@ -1,8 +1,10 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Apple, Flag, Shield, ShoppingBag, Timer, Trophy } from 'lucide-react'
+import { Apple, Flag, PersonStanding, Shield, ShoppingBag, Timer, Trophy } from 'lucide-react'
+import { animationById, type AnimId } from '@/lib/game/animations'
 import type { GameEngine, GameSnapshot } from '@/lib/game/engine'
+import { AnimationWheel } from './AnimationWheel'
 import { VerifiedBadge } from './OverheadTag'
 
 export function fmtTime(t: number): string {
@@ -42,6 +44,7 @@ export function Hud({
   onOpenAdmin?: () => void
 }) {
   const [snap, setSnap] = useState<GameSnapshot>(() => engine.snapshot())
+  const [animOpen, setAnimOpen] = useState(false)
 
   useEffect(() => {
     const id = window.setInterval(() => setSnap(engine.snapshot()), 100)
@@ -49,6 +52,17 @@ export function Hud({
   }, [engine])
 
   const expPct = Math.max(0, Math.min(100, Math.round((exp / Math.max(1, expNeeded)) * 100)))
+  const activeAnimDef = animationById(snap.activeAnim)
+
+  const handleSelectAnim = (id: AnimId) => {
+    engine.playAnim(id)
+    setSnap(engine.snapshot())
+  }
+
+  const handleStopAnim = () => {
+    engine.stopAnim()
+    setSnap(engine.snapshot())
+  }
 
   return (
     <>
@@ -83,39 +97,69 @@ export function Hud({
         </div>
 
         <div className="flex flex-col items-end gap-1.5 short:gap-1">
-          <div className="flex items-center gap-2.5 rounded-2xl border-2 border-ink/10 bg-paper/95 px-3 py-2 shadow-lg backdrop-blur-sm short:gap-2 short:px-2.5 short:py-1">
-            {/* Persistent Robux Wallet Balance */}
+          <div className="flex items-center gap-2 short:gap-1.5">
+            {/* Boton blanco de animaciones Mixamo (a la izquierda de la barra blanca) */}
             <button
               type="button"
-              onClick={onOpenShop}
-              title="Open Avatar Shop"
-              className="pointer-events-auto flex items-center gap-1.5 rounded-xl bg-amber-400/25 px-2.5 py-0.5 font-display text-sm font-extrabold text-ink transition hover:bg-amber-400/40 sm:text-base short:text-xs"
+              onClick={() => setAnimOpen((v) => !v)}
+              aria-haspopup="dialog"
+              aria-expanded={animOpen}
+              aria-label="Abrir animaciones y bailes Mixamo"
+              title={activeAnimDef ? `Animación: ${activeAnimDef.name}` : 'Animaciones y bailes'}
+              className={`pointer-events-auto relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 bg-paper/95 text-ink shadow-lg backdrop-blur-sm transition hover:scale-105 active:scale-95 short:h-9 short:w-9 ${
+                animOpen || activeAnimDef
+                  ? 'border-sky-400 ring-2 ring-sky-400/35'
+                  : 'border-ink/10 hover:border-ink/25'
+              }`}
             >
-              <img src="/roblox/robux.png" alt="Robux" className="h-5 w-5 drop-shadow-sm short:h-4 short:w-4" />
-              <span className="tabular-nums">{robux.toLocaleString()}</span>
+              <PersonStanding
+                className="h-5 w-5 short:h-4 short:w-4"
+                style={activeAnimDef ? { color: activeAnimDef.accent } : undefined}
+                aria-hidden
+              />
+              {activeAnimDef && (
+                <span
+                  className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full border-2 border-paper shadow-sm"
+                  style={{ backgroundColor: activeAnimDef.accent }}
+                  aria-hidden
+                />
+              )}
             </button>
-            <span className="h-5 w-px bg-ink/10 short:h-4" aria-hidden />
-            <span
-              className="flex items-center gap-1 font-display text-xs font-bold text-amber-600 sm:text-sm short:text-[11px]"
-              title="Trophies won"
-            >
-              <Trophy className="h-3.5 w-3.5 short:h-3 short:w-3" aria-hidden />
-              <span className="tabular-nums">{trophies}</span>
-            </span>
-            <span className="h-5 w-px bg-ink/10 short:h-4" aria-hidden />
-            <span
-              className="flex items-center gap-1 font-display text-xs font-bold text-rose-600 sm:text-sm short:text-[11px]"
-              title="Apples collected (+15 EXP each)"
-            >
-              <Apple className="h-3.5 w-3.5 short:h-3 short:w-3" aria-hidden />
-              {snap.coins}
-              <span className="text-ink/35">/{snap.totalCoins}</span>
-            </span>
-            <span className="h-5 w-px bg-ink/10 short:h-4" aria-hidden />
-            <span className="flex items-center gap-1 font-display text-xs font-bold tabular-nums text-ink sm:text-sm short:text-[11px]">
-              <Timer className="h-3.5 w-3.5 text-ink/45 short:h-3 short:w-3" aria-hidden />
-              {fmtTime(snap.time)}
-            </span>
+
+            <div className="flex items-center gap-2.5 rounded-2xl border-2 border-ink/10 bg-paper/95 px-3 py-2 shadow-lg backdrop-blur-sm short:gap-2 short:px-2.5 short:py-1">
+              {/* Persistent Robux Wallet Balance */}
+              <button
+                type="button"
+                onClick={onOpenShop}
+                title="Open Avatar Shop"
+                className="pointer-events-auto flex items-center gap-1.5 rounded-xl bg-amber-400/25 px-2.5 py-0.5 font-display text-sm font-extrabold text-ink transition hover:bg-amber-400/40 sm:text-base short:text-xs"
+              >
+                <img src="/roblox/robux.png" alt="Robux" className="h-5 w-5 drop-shadow-sm short:h-4 short:w-4" />
+                <span className="tabular-nums">{robux.toLocaleString()}</span>
+              </button>
+              <span className="h-5 w-px bg-ink/10 short:h-4" aria-hidden />
+              <span
+                className="flex items-center gap-1 font-display text-xs font-bold text-amber-600 sm:text-sm short:text-[11px]"
+                title="Trophies won"
+              >
+                <Trophy className="h-3.5 w-3.5 short:h-3 short:w-3" aria-hidden />
+                <span className="tabular-nums">{trophies}</span>
+              </span>
+              <span className="h-5 w-px bg-ink/10 short:h-4" aria-hidden />
+              <span
+                className="flex items-center gap-1 font-display text-xs font-bold text-rose-600 sm:text-sm short:text-[11px]"
+                title="Apples collected (+15 EXP each)"
+              >
+                <Apple className="h-3.5 w-3.5 short:h-3 short:w-3" aria-hidden />
+                {snap.coins}
+                <span className="text-ink/35">/{snap.totalCoins}</span>
+              </span>
+              <span className="h-5 w-px bg-ink/10 short:h-4" aria-hidden />
+              <span className="flex items-center gap-1 font-display text-xs font-bold tabular-nums text-ink sm:text-sm short:text-[11px]">
+                <Timer className="h-3.5 w-3.5 text-ink/45 short:h-3 short:w-3" aria-hidden />
+                {fmtTime(snap.time)}
+              </span>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-1.5">
@@ -163,6 +207,15 @@ export function Hud({
                 <div className="h-full w-full bg-gradient-to-r from-sky-400 via-cyan-300 to-sky-500" />
               </div>
             </div>
+          )}
+
+          {animOpen && (
+            <AnimationWheel
+              activeAnim={snap.activeAnim}
+              onSelect={handleSelectAnim}
+              onStop={handleStopAnim}
+              onClose={() => setAnimOpen(false)}
+            />
           )}
         </div>
       </div>

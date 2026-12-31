@@ -1,4 +1,4 @@
-export type CharacterId = 'emo' | 'boy' | 'girl' | 'minecraft'
+export type CharacterId = 'emo' | 'emo-girl' | 'boy' | 'girl' | 'minecraft'
 
 export interface CharacterDef {
   id: CharacterId
@@ -15,6 +15,13 @@ export const CHARACTERS: CharacterDef[] = [
     tag: 'Original',
     blurb: 'Avatar emo con piezas desprendibles (tecla B).',
     portrait: '/roblox/characters/emo.jpg',
+  },
+  {
+    id: 'emo-girl',
+    name: 'Emo Girl R6',
+    tag: 'Mujer emo',
+    blurb: 'Avatar mujer emo R6 con pelo largo, outfit gótico y piezas desprendibles (tecla B).',
+    portrait: '/roblox/characters/emo-girl.jpg',
   },
   {
     id: 'boy',

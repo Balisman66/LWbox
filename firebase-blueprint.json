@@ -30,7 +30,7 @@
         "character": {
           "type": "string",
           "description": "Selected base avatar archetype.",
-          "enum": ["emo", "boy", "girl", "minecraft"]
+          "enum": ["emo", "emo-girl", "boy", "girl", "minecraft"]
         },
         "photoUrl": {
           "type": "string",

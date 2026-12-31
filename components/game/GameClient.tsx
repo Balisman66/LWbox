@@ -1946,9 +1946,11 @@ export default function GameClient() {
   const fallbackPortrait =
     character === 'emo'
       ? (textures?.faceUrl ?? '')
-      : character === 'minecraft' && customMcSkin?.portraitUrl
-        ? customMcSkin.portraitUrl
-        : characterById(character).portrait
+      : character === 'emo-girl'
+        ? (textures?.emoGirl.faceUrl ?? '')
+        : character === 'minecraft' && customMcSkin?.portraitUrl
+          ? customMcSkin.portraitUrl
+          : characterById(character).portrait
   const googlePhoto = onlineMode && user ? sanitizePhotoUrl(user.photoURL) : ''
   const portrait = googlePhoto || fallbackPortrait
   const verifiedAdmin = isAdminUser(user)
