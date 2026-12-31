@@ -269,6 +269,18 @@ export const SHOP_CATALOG: readonly ShopItem[] = [
     accentColor: '#22d3ee',
     secondaryColor: '#a855f7',
   },
+  {
+    id: 'wings-ethereal',
+    name: 'Alas Ethereal',
+    category: 'wings',
+    slot: 'wings',
+    price: 10000,
+    rarity: 'Legendary',
+    description: 'Animated skeletal wings with glowing crimson membranes, cyan cores, and orbiting magenta sparks.',
+    primaryColor: '#1f2433',
+    accentColor: '#39d0ff',
+    secondaryColor: '#9f1239',
+  },
 
   // ---- CAPS ----
   {
@@ -306,6 +318,18 @@ export const SHOP_CATALOG: readonly ShopItem[] = [
     primaryColor: '#7f1d1d',
     accentColor: '#18181b',
     secondaryColor: '#fca5a5',
+  },
+  {
+    id: 'cap-blood-glyph',
+    name: 'Blood Glyph',
+    category: 'caps',
+    slot: 'cap',
+    price: 6000,
+    rarity: 'Legendary',
+    description: 'Floating animated liquid-metal blood glyph spinning above your head with aura ring, sparks, and blood drops.',
+    primaryColor: '#7f1d1d',
+    accentColor: '#ef4444',
+    secondaryColor: '#39d0ff',
   },
 
   // ---- BACKPACKS ----
@@ -470,6 +494,30 @@ export const SHOP_CATALOG: readonly ShopItem[] = [
     primaryColor: '#121216',
     accentColor: '#e2e8f0',
     secondaryColor: '#be123c',
+  },
+  {
+    id: 'necklace-enigma',
+    name: 'Collar Enigma $6',
+    category: 'necklaces',
+    slot: 'necklace',
+    price: 4000,
+    rarity: 'Legendary',
+    description: 'Animated $6 legendary collar with moving clasp, ethereal aura ring, and orbiting sparks.',
+    primaryColor: '#1b1d26',
+    accentColor: '#39d0ff',
+    secondaryColor: '#6a4cff',
+  },
+  {
+    id: 'necklace-enigma-puzzle',
+    name: 'Collar Enigma Puzzle',
+    category: 'necklaces',
+    slot: 'necklace',
+    price: 3500,
+    rarity: 'Legendary',
+    description: 'Original animated chrome $6 puzzle collar that opens and closes around a glowing crimson gem.',
+    primaryColor: '#1b1d26',
+    accentColor: '#ef4444',
+    secondaryColor: '#cbd5e1',
   },
 
   // ---- MASKS (INCLUDING BLACK BALACLAVA) ----

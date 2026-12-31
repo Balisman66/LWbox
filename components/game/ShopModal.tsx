@@ -89,18 +89,55 @@ function ItemArt({ item }: { item: ShopItem }) {
 
       {item.category === 'wings' && (
         <g>
-          <path d="M58 56 Q34 18 14 26 Q24 44 18 58 Q36 52 34 72 Q52 60 58 64 Z" fill={c1} stroke={c2} strokeWidth="2.5" />
-          <path d="M62 56 Q86 18 106 26 Q96 44 102 58 Q84 52 86 72 Q68 60 62 64 Z" fill={c1} stroke={c2} strokeWidth="2.5" />
-          <rect x="55" y="48" width="10" height="18" rx="3" fill={c3} />
+          {item.id === 'wings-ethereal' ? (
+            <>
+              <path d="M55 56 Q34 14 8 28 Q20 46 14 62 Q34 52 38 74 Q50 62 55 64 Z" fill="#6b0f26" fillOpacity="0.88" stroke="#64748b" strokeWidth="2.4" />
+              <path d="M65 56 Q86 14 112 28 Q100 46 106 62 Q86 52 82 74 Q70 62 65 64 Z" fill="#6b0f26" fillOpacity="0.88" stroke="#64748b" strokeWidth="2.4" />
+              <line x1="55" y1="54" x2="14" y2="30" stroke="#94a3b8" strokeWidth="2" />
+              <line x1="55" y1="54" x2="18" y2="56" stroke="#94a3b8" strokeWidth="1.6" />
+              <line x1="65" y1="54" x2="106" y2="30" stroke="#94a3b8" strokeWidth="2" />
+              <line x1="65" y1="54" x2="102" y2="56" stroke="#94a3b8" strokeWidth="1.6" />
+              <circle cx="44" cy="54" r="6" fill="none" stroke={c2} strokeWidth="1.8" />
+              <circle cx="76" cy="54" r="6" fill="none" stroke={c2} strokeWidth="1.8" />
+              <circle cx="44" cy="54" r="3" fill={c2} />
+              <circle cx="76" cy="54" r="3" fill={c2} />
+              <rect x="55" y="46" width="10" height="18" rx="3" fill="#334155" stroke={c2} strokeWidth="1.2" />
+              <circle cx="24" cy="20" r="2.2" fill="#ff5fd0" />
+              <circle cx="96" cy="20" r="2.2" fill="#ff5fd0" />
+              <circle cx="30" cy="70" r="2" fill="#ff5fd0" />
+              <circle cx="90" cy="70" r="2" fill="#ff5fd0" />
+            </>
+          ) : (
+            <>
+              <path d="M58 56 Q34 18 14 26 Q24 44 18 58 Q36 52 34 72 Q52 60 58 64 Z" fill={c1} stroke={c2} strokeWidth="2.5" />
+              <path d="M62 56 Q86 18 106 26 Q96 44 102 58 Q84 52 86 72 Q68 60 62 64 Z" fill={c1} stroke={c2} strokeWidth="2.5" />
+              <rect x="55" y="48" width="10" height="18" rx="3" fill={c3} />
+            </>
+          )}
         </g>
       )}
 
       {item.category === 'caps' && (
         <g>
-          <path d="M28 58 Q28 24 60 24 Q92 24 92 58 Z" fill={c1} stroke={c2} strokeWidth="2" />
-          <path d="M24 58 H102 Q96 68 60 66 H24 Z" fill={c3} stroke={c2} strokeWidth="1.5" />
-          <rect x="58" y="34" width="4" height="14" fill={c2} />
-          <rect x="53" y="39" width="14" height="4" fill={c2} />
+          {item.id === 'cap-blood-glyph' ? (
+            <>
+              <circle cx="60" cy="48" r="28" fill="none" stroke={c3} strokeWidth="2.5" strokeDasharray="10 5" />
+              <text x="60" y="60" textAnchor="middle" fill={c2} stroke="#fca5a5" strokeWidth="1" fontSize="34" fontWeight="900" fontFamily="sans-serif">$</text>
+              <circle cx="60" cy="48" r="4.5" fill="#ff3355" />
+              <ellipse cx="30" cy="36" rx="2.8" ry="4.5" fill={c2} />
+              <ellipse cx="91" cy="52" rx="2.8" ry="4.5" fill={c2} />
+              <ellipse cx="42" cy="74" rx="2.5" ry="4" fill={c2} />
+              <circle cx="84" cy="24" r="2.2" fill={c3} />
+              <circle cx="34" cy="60" r="2" fill={c3} />
+            </>
+          ) : (
+            <>
+              <path d="M28 58 Q28 24 60 24 Q92 24 92 58 Z" fill={c1} stroke={c2} strokeWidth="2" />
+              <path d="M24 58 H102 Q96 68 60 66 H24 Z" fill={c3} stroke={c2} strokeWidth="1.5" />
+              <rect x="58" y="34" width="4" height="14" fill={c2} />
+              <rect x="53" y="39" width="14" height="4" fill={c2} />
+            </>
+          )}
         </g>
       )}
 
@@ -135,9 +172,32 @@ function ItemArt({ item }: { item: ShopItem }) {
 
       {item.category === 'necklaces' && (
         <g>
-          <path d="M26 20 Q60 66 94 20" fill="none" stroke={c1} strokeWidth="5" />
-          <rect x="50" y="52" width="20" height="24" rx="4" fill={c2} stroke={c3} strokeWidth="2" />
-          <circle cx="60" cy="64" r="3" fill="#0f172a" />
+          {item.id === 'necklace-enigma' ? (
+            <>
+              <path d="M22 18 Q60 54 98 18" fill="none" stroke="#475569" strokeWidth="5.5" strokeLinecap="round" />
+              <circle cx="60" cy="60" r="24" fill="none" stroke={c2} strokeWidth="2.5" strokeDasharray="8 4" />
+              <circle cx="60" cy="60" r="17" fill="#1e1b4b" stroke={c3} strokeWidth="2.5" />
+              <text x="60" y="67" textAnchor="middle" fill="#e0f2fe" fontSize="18" fontWeight="900" fontFamily="sans-serif">$6</text>
+              <circle cx="38" cy="48" r="2.8" fill={c2} />
+              <circle cx="84" cy="54" r="2.4" fill={c2} />
+              <circle cx="62" cy="86" r="2.6" fill={c3} />
+            </>
+          ) : item.id === 'necklace-enigma-puzzle' ? (
+            <>
+              <path d="M22 18 Q60 54 98 18" fill="none" stroke="#475569" strokeWidth="5.5" strokeLinecap="round" />
+              <rect x="33" y="42" width="7" height="28" rx="2" fill={c3} transform="rotate(-14 36 56)" />
+              <rect x="80" y="44" width="7" height="28" rx="2" fill={c3} transform="rotate(14 83 58)" />
+              <circle cx="60" cy="62" r="14" fill="none" stroke={c3} strokeWidth="3.5" strokeDasharray="10 4" />
+              <polygon points="60,51 69,62 60,73 51,62" fill={c2} stroke="#fca5a5" strokeWidth="1.5" />
+              <text x="60" y="47" textAnchor="middle" fill="#f1f5f9" fontSize="14" fontWeight="900" fontFamily="sans-serif">$6</text>
+            </>
+          ) : (
+            <>
+              <path d="M26 20 Q60 66 94 20" fill="none" stroke={c1} strokeWidth="5" />
+              <rect x="50" y="52" width="20" height="24" rx="4" fill={c2} stroke={c3} strokeWidth="2" />
+              <circle cx="60" cy="64" r="3" fill="#0f172a" />
+            </>
+          )}
         </g>
       )}
 

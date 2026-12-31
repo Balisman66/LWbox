@@ -4,6 +4,9 @@ import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { EquippedGear } from '@/lib/shop/catalog'
+import { CollarEnigmaGear } from './CollarEnigmaGear'
+import { WingsEtherealGear } from './WingsEtherealGear'
+import { BloodGlyphGear } from './BloodGlyphGear'
 
 // Shared primitive geometries (reused across local avatar, remote players, and shop preview)
 const G = {
@@ -33,6 +36,13 @@ function mat(
 /* ============================= WINGS (animated) ============================= */
 
 export function WingsGear({ id }: { id?: string }) {
+  if (id === 'wings-ethereal') {
+    return <WingsEtherealGear />
+  }
+  return <ProceduralWingsGear id={id} />
+}
+
+function ProceduralWingsGear({ id }: { id?: string }) {
   const leftRef = useRef<THREE.Group>(null)
   const rightRef = useRef<THREE.Group>(null)
 
@@ -242,6 +252,14 @@ export function NecklaceGear({ id }: { id?: string }) {
   }, [id])
 
   if (!id) return null
+
+  if (id === 'necklace-enigma') {
+    return <CollarEnigmaGear variant="ethereal" />
+  }
+
+  if (id === 'necklace-enigma-puzzle') {
+    return <CollarEnigmaGear variant="puzzle" />
+  }
 
   if (id === 'necklace-spiked-choker') {
     return (
@@ -554,6 +572,7 @@ export function HeadGear({
           <mesh geometry={G.box} material={mats.crimson} position={[0, 0.28, 0]} scale={[0.24, 0.12, 0.24]} />
         </group>
       )}
+      {capId === 'cap-blood-glyph' && <BloodGlyphGear />}
 
       {/* ---- MILITARY HELMETS ---- */}
       {helmetId === 'helmet-tactical-fast' && (
