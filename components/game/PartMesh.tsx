@@ -1,6 +1,6 @@
 'use client'
 
-import { memo, useMemo } from 'react'
+import { memo, useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import type { AppleAsset } from '@/lib/game/apple'
 import type { PartDef } from '@/lib/game/types'
@@ -12,6 +12,7 @@ interface Props {
   def: PartDef
   textures: TextureBundle
   apple?: AppleAsset | null
+  hideBaseplate?: boolean
   register: (id: number, node: THREE.Object3D | null) => void
 }
 
@@ -123,7 +124,8 @@ function buildMaterial(def: PartDef, textures: TextureBundle): THREE.Material | 
   return mat
 }
 
-function PartMeshInner({ def, textures, apple, register }: Props) {
+function PartMeshInner({ def, textures, apple, hideBaseplate = false, register }: Props) {
+  const isBaseplate = def.sx >= 240 && def.sz >= 200 && def.sy <= 3 && def.y <= 0
   const mesh = useMemo(() => {
     if (def.coin && apple) {
       const m = new THREE.Mesh(apple.geometry, apple.material)
@@ -144,6 +146,12 @@ function PartMeshInner({ def, textures, apple, register }: Props) {
     return m
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apple])
+
+  useEffect(() => {
+    if (isBaseplate && def.transparency > 0) {
+      mesh.visible = !hideBaseplate
+    }
+  }, [mesh, isBaseplate, hideBaseplate, def.transparency])
 
   return <primitive object={mesh} ref={(node: THREE.Object3D | null) => register(def.id, node)} />
 }

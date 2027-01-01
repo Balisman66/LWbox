@@ -17,6 +17,8 @@ import { Guest666 } from './Guest666'
 import { LocalOverheadTag } from './OverheadTag'
 import { RemotePlayers } from './RemotePlayers'
 import { Trees } from './Trees'
+import { WorldEnvironment } from './WorldEnvironment'
+import type { TerrainTheme, TreesTheme } from '@/lib/firebase/worldSettings'
 import type { RemotePlayer } from '@/lib/firebase/presence'
 import { getShopItem, type EquippedGear } from '@/lib/shop/catalog'
 import { WeatherSystem, type WeatherMode } from './WeatherSystem'
@@ -49,6 +51,8 @@ interface Props {
   shotNonce?: number
   onShotResult?: (result: ShotHitResult) => void
   weather?: WeatherMode
+  terrainTheme?: TerrainTheme
+  treesTheme?: TreesTheme
 }
 
 // Altura del punto de mira respecto al centro del jugador: la camara de Roblox sigue la cabeza, no el torso
@@ -186,6 +190,8 @@ export function Scene({
   shotNonce = 0,
   onShotResult,
   weather = 'day',
+  terrainTheme = 'default',
+  treesTheme = 'default',
 }: Props) {
   const { camera, scene } = useThree()
   const meshes = useRef(new Map<number, THREE.Object3D>())
@@ -469,8 +475,16 @@ export function Scene({
         shadow-bias={-0.00035}
       />
       {parts.map((def) => (
-        <PartMesh key={def.id} def={def} textures={textures} apple={apple} register={register} />
+        <PartMesh
+          key={def.id}
+          def={def}
+          textures={textures}
+          apple={apple}
+          hideBaseplate={terrainTheme === 'organic'}
+          register={register}
+        />
       ))}
+      <WorldEnvironment terrain={terrainTheme} trees={treesTheme} />
       <RobuxRain
         engine={engine}
         textures={textures}
@@ -489,7 +503,7 @@ export function Scene({
           />
         )}
       </Suspense>
-      <Trees />
+      <Trees theme={treesTheme} />
       {(character === 'emo' || character === 'emo-girl') && (
         <Avatar
           ref={avatar}

@@ -774,5 +774,38 @@ service cloud.firestore {
       allow delete: if isValidId(playerId)
         && ((isVerified() && isOwner(playerId)) || isAdmin());
     }
+
+    // ---- Global World Environment Settings: /worldSettings/{settingsId} ----
+    function isValidWorldSettings(data) {
+      return data.keys().hasAll(['terrain', 'trees', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['terrain', 'trees', 'updatedBy', 'updatedAt'])
+        && data.terrain is string
+        && data.terrain in ['default', 'organic']
+        && data.trees is string
+        && data.trees in ['default', 'sakura']
+        && isValidId(data.updatedBy)
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
+    match /worldSettings/{settingsId} {
+      allow get: if isVerified() && settingsId == 'global';
+      allow list: if false;
+
+      allow create: if isAdmin()
+        && isValidId(settingsId)
+        && settingsId == 'global'
+        && isValidWorldSettings(incoming())
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(settingsId)
+        && settingsId == 'global'
+        && isValidWorldSettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['terrain', 'trees', 'updatedBy', 'updatedAt']);
+
+      allow delete: if false;
+    }
   }
 }

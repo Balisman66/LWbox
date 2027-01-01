@@ -5,17 +5,20 @@ import {
   CloudRain,
   Compass,
   Gift,
+  Mountain,
   RefreshCw,
   Shield,
   Skull,
   Sparkles,
   Terminal,
+  Trees as TreesIcon,
   TrendingUp,
   Users,
   X,
 } from 'lucide-react'
 import { SHOP_CATALOG, type ShopItem } from '@/lib/shop/catalog'
 import type { RemotePlayer } from '@/lib/firebase/presence'
+import type { TerrainTheme, TreesTheme, WorldSettings } from '@/lib/firebase/worldSettings'
 import { VerifiedBadge } from './OverheadTag'
 
 export function AdminMenu({
@@ -33,6 +36,8 @@ export function AdminMenu({
   onGiveLevel,
   onToggleCommands,
   onKillPlayer,
+  worldSettings,
+  onSetWorldTheme,
 }: {
   currentUid: string
   onlinePlayers: RemotePlayer[]
@@ -48,6 +53,8 @@ export function AdminMenu({
   onGiveLevel: (target: RemotePlayer, deltaLevels: number) => void
   onToggleCommands: (target: RemotePlayer, enabled: boolean) => void
   onKillPlayer: (target: RemotePlayer) => void
+  worldSettings: WorldSettings
+  onSetWorldTheme: (next: { terrain: TerrainTheme; trees: TreesTheme }) => void
 }) {
   // Merge live onlinePlayers over fetched directory so HP/zone/level stay fresh
   const mergedPlayers = useMemo(() => {
@@ -210,6 +217,97 @@ export function AdminMenu({
 
           {/* Right: Action Controls */}
           <section className="overflow-y-auto p-4 space-y-4">
+            {/* Global Permanent World Theme Controls (Terrain & Trees) */}
+            <div className="rounded-2xl border border-pink-400/40 bg-gradient-to-br from-pink-500/[0.12] via-emerald-500/[0.06] to-slate-900/40 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="flex items-center gap-1.5 font-display text-sm font-extrabold text-pink-200">
+                    <Sparkles className="h-4 w-4 text-pink-300" aria-hidden />
+                    Mundo Permanente (Terreno &amp; Árboles)
+                  </h3>
+                  <p className="mt-0.5 text-[11px] font-semibold text-white/65">
+                    Guarda cambios globales en Firestore para todos los jugadores al instante o regresa al estilo default.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy || (worldSettings.terrain === 'default' && worldSettings.trees === 'default')}
+                  onClick={() => onSetWorldTheme({ terrain: 'default', trees: 'default' })}
+                  className="rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-extrabold text-white/90 transition hover:bg-white/20 disabled:opacity-40"
+                >
+                  Restaurar Default
+                </button>
+              </div>
+
+              <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div className="rounded-xl border border-white/10 bg-slate-950/55 p-2.5">
+                  <p className="mb-2 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wide text-emerald-300">
+                    <Mountain className="h-3.5 w-3.5" aria-hidden />
+                    Terreno
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => onSetWorldTheme({ terrain: 'default', trees: worldSettings.trees })}
+                      className={`rounded-lg px-2.5 py-2 text-xs font-extrabold transition ${
+                        worldSettings.terrain === 'default'
+                          ? 'bg-emerald-500 text-slate-950 shadow'
+                          : 'bg-white/5 text-white/75 hover:bg-white/15'
+                      }`}
+                    >
+                      Default Studs
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => onSetWorldTheme({ terrain: 'organic', trees: worldSettings.trees })}
+                      className={`rounded-lg px-2.5 py-2 text-xs font-extrabold transition ${
+                        worldSettings.terrain === 'organic'
+                          ? 'bg-emerald-400 text-slate-950 shadow-[0_0_12px_rgba(52,211,153,0.45)]'
+                          : 'bg-white/5 text-white/75 hover:bg-white/15'
+                      }`}
+                    >
+                      Orgánico Vivo
+                    </button>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-white/10 bg-slate-950/55 p-2.5">
+                  <p className="mb-2 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wide text-pink-300">
+                    <TreesIcon className="h-3.5 w-3.5" aria-hidden />
+                    Árboles
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => onSetWorldTheme({ terrain: worldSettings.terrain, trees: 'default' })}
+                      className={`rounded-lg px-2.5 py-2 text-xs font-extrabold transition ${
+                        worldSettings.trees === 'default'
+                          ? 'bg-pink-400 text-slate-950 shadow'
+                          : 'bg-white/5 text-white/75 hover:bg-white/15'
+                      }`}
+                    >
+                      Default Verdes
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => onSetWorldTheme({ terrain: worldSettings.terrain, trees: 'sakura' })}
+                      className={`rounded-lg px-2.5 py-2 text-xs font-extrabold transition ${
+                        worldSettings.trees === 'sakura'
+                          ? 'bg-gradient-to-r from-pink-300 to-rose-400 text-slate-950 shadow-[0_0_12px_rgba(244,114,182,0.55)]'
+                          : 'bg-white/5 text-white/75 hover:bg-white/15'
+                      }`}
+                    >
+                      Sakura Místico
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             {!selectedPlayer ? (
               <div className="flex h-full items-center justify-center text-sm font-bold text-white/50">
                 Select a player from the list.

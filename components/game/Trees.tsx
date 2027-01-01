@@ -1,8 +1,9 @@
 'use client'
 
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import type { TreesTheme } from '@/lib/firebase/worldSettings'
 import { CLASSIC_HOUSES } from './ClassicScenery'
 
 // Islas flotantes con cesped (deben coincidir con la seccion 8 de public/lua/world.lua)
@@ -57,6 +58,8 @@ function generateExtraBaseplateTrees(): [number, number, number][] {
 }
 
 const LEAF_COLORS = ['#3ba65c', '#2f9152', '#48bb6c', '#2b854d']
+const SAKURA_COLORS = ['#ffb7d5', '#ff9ec8', '#ffd9e8', '#f78fb8']
+const SAKURA_BUSH_COLORS = ['#5e8a4f', '#f7a8c9', '#73a15c', '#ffcce0']
 
 function rng(seed: number) {
   let s = seed >>> 0
@@ -207,7 +210,7 @@ function build(): TreeBuild {
   return out
 }
 
-export function Trees() {
+export function Trees({ theme = 'default' }: { theme?: TreesTheme }) {
   const data = useMemo(build, [])
   const trunks = useRef<THREE.InstancedMesh>(null)
   const leaves = useRef<THREE.InstancedMesh>(null)
@@ -228,6 +231,30 @@ export function Trees() {
 
   const dummy = useMemo(() => new THREE.Object3D(), [])
   const color = useMemo(() => new THREE.Color(), [])
+
+  // Actualiza colores de troncos, copas y arbustos en vivo al alternar Default <-> Sakura
+  useEffect(() => {
+    const isSakura = theme === 'sakura'
+    geo.trunkMat.color.set(isSakura ? '#4e2a29' : '#7a4f2c')
+    geo.trunkMat.needsUpdate = true
+
+    const lm = leaves.current
+    if (lm) {
+      data.blobs.forEach((b, i) => {
+        const pal = isSakura ? SAKURA_COLORS[i % SAKURA_COLORS.length] : b.color
+        lm.setColorAt(i, color.set(pal))
+      })
+      if (lm.instanceColor) lm.instanceColor.needsUpdate = true
+    }
+    const bm = bushes.current
+    if (bm) {
+      data.bushes.forEach((b, i) => {
+        const pal = isSakura ? SAKURA_BUSH_COLORS[i % SAKURA_BUSH_COLORS.length] : b.color
+        bm.setColorAt(i, color.set(pal).multiplyScalar(isSakura ? 0.96 : 0.92))
+      })
+      if (bm.instanceColor) bm.instanceColor.needsUpdate = true
+    }
+  }, [theme, geo, data, color])
 
   const init = useRef(false)
   useFrame((state) => {

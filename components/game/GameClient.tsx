@@ -102,6 +102,14 @@ import {
   replaceMinecraftSkin,
   validateAndNormalizeMinecraftSkinFile,
 } from '@/lib/firebase/minecraftSkin'
+import {
+  adminSaveWorldSettings,
+  DEFAULT_WORLD_SETTINGS,
+  subscribeWorldSettings,
+  type TerrainTheme,
+  type TreesTheme,
+  type WorldSettings,
+} from '@/lib/firebase/worldSettings'
 import type { User } from 'firebase/auth'
 
 type Phase = 'loading' | 'ready' | 'error'
@@ -181,6 +189,7 @@ export default function GameClient() {
   const [flying, setFlying] = useState(false)
   const [invisible, setInvisible] = useState(false)
   const [weather, setWeather] = useState<WeatherMode>('day')
+  const [worldSettings, setWorldSettings] = useState<WorldSettings>(DEFAULT_WORLD_SETTINGS)
   const [activeAlert, setActiveAlert] = useState<ServerAlertRecord | null>(null)
 
   const weatherRef = useRef<WeatherMode>('day')
@@ -947,6 +956,20 @@ export default function GameClient() {
     return () => unsubDrops()
   }, [authReady, user])
 
+  // Subscribe to permanent global world theme settings (Terrain & Trees)
+  useEffect(() => {
+    if (!authReady || !user?.emailVerified) {
+      return
+    }
+    const unsubWorld = subscribeWorldSettings(
+      (settings) => {
+        setWorldSettings(settings)
+      },
+      () => {},
+    )
+    return () => unsubWorld()
+  }, [authReady, user])
+
   // Subscribe to global traveling marquee alerts (/alert message)
   useEffect(() => {
     if (!authReady || !user?.emailVerified) {
@@ -1702,6 +1725,37 @@ export default function GameClient() {
     }
   }, [])
 
+  const handleAdminSetWorldTheme = useCallback(
+    async (next: { terrain: TerrainTheme; trees: TreesTheme }) => {
+      const u = userRef.current
+      if (!u || !isAdminUser(u)) return
+      setAdminBusy(true)
+      // Aplica al instante para vista previa inmediata del admin y persiste en Firestore para todos
+      setWorldSettings((prev) => ({ ...prev, terrain: next.terrain, trees: next.trees }))
+      try {
+        await adminSaveWorldSettings(u, next)
+        playSfx('win')
+        const tLabel = next.terrain === 'organic' ? 'Orgánico Vivo' : 'Default'
+        const trLabel = next.trees === 'sakura' ? 'Sakura Místico' : 'Default'
+        setToast({
+          text: `Mundo guardado: Terreno ${tLabel} · Árboles ${trLabel}`,
+          id: ++toastId.current,
+        })
+      } catch (err) {
+        setToast({
+          text:
+            err instanceof Error
+              ? `Vista local activa, pero faltan permisos/reglas en Firestore: ${err.message}`
+              : 'Vista local activa, error al guardar en Firestore.',
+          id: ++toastId.current,
+        })
+      } finally {
+        setAdminBusy(false)
+      }
+    },
+    [],
+  )
+
   const handleToggleChat = useCallback(() => {
     setChatOpen((prev) => {
       const next = !prev
@@ -1999,6 +2053,8 @@ export default function GameClient() {
               shotNonce={shotNonce}
               onShotResult={handleShotResult}
               weather={weather}
+              terrainTheme={worldSettings.terrain}
+              treesTheme={worldSettings.trees}
             />
           </Canvas>
         </div>
@@ -2165,6 +2221,8 @@ export default function GameClient() {
           onGiveLevel={(target, lv) => void handleAdminGiveLevel(target, lv)}
           onToggleCommands={(target, enabled) => void handleAdminToggleCommands(target, enabled)}
           onKillPlayer={(target) => void handleAdminKillPlayer(target)}
+          worldSettings={worldSettings}
+          onSetWorldTheme={(next) => void handleAdminSetWorldTheme(next)}
         />
       )}
 

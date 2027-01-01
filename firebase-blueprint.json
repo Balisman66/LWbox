@@ -542,6 +542,41 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "WorldSettings": {
+      "title": "WorldSettings",
+      "description": "Global permanent world environment theme controlled exclusively by the verified admin (terrain and trees presets).",
+      "type": "object",
+      "properties": {
+        "terrain": {
+          "type": "string",
+          "description": "Active ground terrain theme.",
+          "enum": ["default", "organic"]
+        },
+        "trees": {
+          "type": "string",
+          "description": "Active forest trees theme.",
+          "enum": ["default", "sakura"]
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Firebase Auth UID of the verified admin who saved this theme.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest world theme update."
+        }
+      },
+      "required": [
+        "terrain",
+        "trees",
+        "updatedBy",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -598,6 +633,12 @@
         "$ref": "#/entities/MinecraftSkin"
       },
       "description": "Owner-private custom 64x64 PNG Minecraft skin data URL keyed by Firebase Auth UID."
+    },
+    "/worldSettings/{settingsId}": {
+      "schema": {
+        "$ref": "#/entities/WorldSettings"
+      },
+      "description": "Global persistent world environment theme document (global) readable by verified players and writable only by the verified admin."
     }
   }
 }
