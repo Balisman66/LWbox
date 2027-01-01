@@ -11,6 +11,8 @@ export type ShopCategory =
   | 'masks'
   | 'helmets'
   | 'weapons'
+  | 'trails'
+  | 'auras'
 
 export type EquipSlot =
   | 'shirt'
@@ -25,6 +27,8 @@ export type EquipSlot =
   | 'mask'
   | 'helmet'
   | 'weapon'
+  | 'trail'
+  | 'aura'
 
 export type ItemRarity = 'Common' | 'Rare' | 'Epic' | 'Legendary'
 
@@ -43,6 +47,8 @@ export const EQUIP_SLOTS: readonly EquipSlot[] = [
   'mask',
   'helmet',
   'weapon',
+  'trail',
+  'aura',
 ] as const
 
 export interface WeaponStats {
@@ -84,6 +90,8 @@ export const SHOP_CATEGORIES: { id: ShopCategory | 'all'; label: string }[] = [
   { id: 'masks', label: 'Masks' },
   { id: 'helmets', label: 'Helmets' },
   { id: 'weapons', label: 'Weapons' },
+  { id: 'trails', label: 'Trail' },
+  { id: 'auras', label: 'Aura' },
 ]
 
 export const RARITY_COLORS: Record<ItemRarity, { badge: string; border: string; glow: string }> = {
@@ -732,6 +740,54 @@ export const SHOP_CATALOG: readonly ShopItem[] = [
       tracerColor: '#22d3ee',
       sfx: 'laser',
     },
+  },
+  {
+    id: 'trail-flame',
+    name: 'Trail Flama',
+    category: 'trails',
+    slot: 'trail',
+    price: 8000,
+    rarity: 'Legendary',
+    description: 'Estela de fuego vivo GLSL que te sigue al correr, dejando huellas ardientes y brasas ascendentes.',
+    primaryColor: '#ea580c',
+    accentColor: '#fef08a',
+    secondaryColor: '#991b1b',
+  },
+  {
+    id: 'trail-dark-smoke',
+    name: 'Trail Humo Oscuro',
+    category: 'trails',
+    slot: 'trail',
+    price: 9500,
+    rarity: 'Legendary',
+    description: 'Humo maligno de sombra oscura con bordes violetas malditos, huellas oscuras y nubes densas detras de ti.',
+    primaryColor: '#0b0710',
+    accentColor: '#a855f7',
+    secondaryColor: '#3b0764',
+  },
+  {
+    id: 'aura-vortex-arcana',
+    name: 'Aura Remolino',
+    category: 'auras',
+    slot: 'aura',
+    price: 12000,
+    rarity: 'Legendary',
+    description: 'Remolino energetico con shader GLSL FBM, doble helice giratoria, anillos de plasma y chispas ascendentes.',
+    primaryColor: '#7e22ce',
+    accentColor: '#22d3ee',
+    secondaryColor: '#f0f9ff',
+  },
+  {
+    id: 'aura-infernal-flame',
+    name: 'Aura Flama Infernal',
+    category: 'auras',
+    slot: 'aura',
+    price: 15000,
+    rarity: 'Legendary',
+    description: 'Tornado de flama infernal animado en GLSL que envuelve al personaje con anillos de magma y brasas.',
+    primaryColor: '#dc2626',
+    accentColor: '#facc15',
+    secondaryColor: '#450a0a',
   },
 ]
 

@@ -174,6 +174,43 @@ function createBlossomSprayTexture(variant: 0 | 1 | 2): THREE.CanvasTexture {
   return tex
 }
 
+// Sombra moteada suave proyectada en el suelo bajo cada copa Sakura (cero costo de shadow-map y sin bugs)
+function createCanopyShadowTexture(): THREE.CanvasTexture {
+  const size = 128
+  const c = document.createElement('canvas')
+  c.width = size
+  c.height = size
+  const g = c.getContext('2d') as CanvasRenderingContext2D
+  g.clearRect(0, 0, size, size)
+
+  const base = g.createRadialGradient(64, 64, 8, 64, 64, 60)
+  base.addColorStop(0, 'rgba(20, 32, 22, 0.34)')
+  base.addColorStop(0.52, 'rgba(20, 32, 22, 0.22)')
+  base.addColorStop(0.82, 'rgba(20, 32, 22, 0.08)')
+  base.addColorStop(1, 'rgba(20, 32, 22, 0)')
+  g.fillStyle = base
+  g.fillRect(0, 0, size, size)
+
+  // Toque moteado de hojas/flores dejando pasar pequeños rayos de luz
+  const r = rng(31415)
+  for (let i = 0; i < 16; i++) {
+    const a = r() * Math.PI * 2
+    const d = r() * 40
+    const rad = 8 + r() * 14
+    const gr = g.createRadialGradient(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 1, 64 + Math.cos(a) * d, 64 + Math.sin(a) * d, rad)
+    gr.addColorStop(0, 'rgba(18, 28, 20, 0.16)')
+    gr.addColorStop(1, 'rgba(18, 28, 20, 0)')
+    g.fillStyle = gr
+    g.beginPath()
+    g.arc(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, rad, 0, Math.PI * 2)
+    g.fill()
+  }
+
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
 function makeBlossomCluster(
   center: THREE.Vector3,
   radius: number,
@@ -515,19 +552,39 @@ export function RealSakuraForest({ active = true }: { active?: boolean }) {
       }),
     )
 
-    return { barkMat, blossomTex, blossomMats, archetypes, instances }
+    const shadowTex = createCanopyShadowTexture()
+    const shadowGeo = new THREE.PlaneGeometry(1, 1)
+    shadowGeo.rotateX(-Math.PI / 2)
+    const shadowMat = new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    })
+
+    return { barkMat, blossomTex, blossomMats, archetypes, instances, shadowTex, shadowGeo, shadowMat }
   }, [barkTextures])
 
   const barkRefs = useRef<(THREE.InstancedMesh | null)[]>([])
   const blossomRefs = useRef<(THREE.InstancedMesh | null)[]>([])
+  const shadowRefs = useRef<(THREE.InstancedMesh | null)[]>([])
   const dummy = useMemo(() => new THREE.Object3D(), [])
   const frameRef = useRef(0)
 
   useEffect(() => {
     if (!assets) return
+    // Desplazamiento exacto opuesto al sol en Scene.tsx (+32, +62, +26) -> (-0.516, -0.419) por stud de altura
+    const sunOffX = -32 / 62
+    const sunOffZ = -26 / 62
+    const canopyHeights = [5.4, 5.2, 5.0, 4.4]
+    const canopyRadii = [9.2, 8.6, 9.6, 6.8]
+
     assets.instances.forEach((list, bIdx) => {
       const bm = barkRefs.current[bIdx]
       const fm = blossomRefs.current[bIdx]
+      const sm = shadowRefs.current[bIdx]
       list.forEach((t, i) => {
         dummy.position.set(t.x, t.y, t.z)
         dummy.rotation.set(t.tiltX, t.yaw, t.tiltZ)
@@ -535,15 +592,29 @@ export function RealSakuraForest({ active = true }: { active?: boolean }) {
         dummy.updateMatrix()
         bm?.setMatrixAt(i, dummy.matrix)
         fm?.setMatrixAt(i, dummy.matrix)
+
+        if (sm) {
+          const h = canopyHeights[bIdx] * t.scale
+          const sz = canopyRadii[bIdx] * t.scale
+          dummy.position.set(t.x + sunOffX * h, t.y + 0.045, t.z + sunOffZ * h)
+          dummy.rotation.set(0, t.yaw, 0)
+          dummy.scale.set(sz * 1.12, 1, sz * 0.96)
+          dummy.updateMatrix()
+          sm.setMatrixAt(i, dummy.matrix)
+        }
       })
       if (bm) bm.instanceMatrix.needsUpdate = true
       if (fm) fm.instanceMatrix.needsUpdate = true
+      if (sm) sm.instanceMatrix.needsUpdate = true
     })
 
     return () => {
       assets.barkMat.map?.dispose()
       assets.barkMat.normalMap?.dispose()
       assets.barkMat.dispose()
+      assets.shadowTex.dispose()
+      assets.shadowGeo.dispose()
+      assets.shadowMat.dispose()
       for (const t of assets.blossomTex) t.dispose()
       for (const m of assets.blossomMats) m.dispose()
       for (const a of assets.archetypes) {
@@ -592,14 +663,23 @@ export function RealSakuraForest({ active = true }: { active?: boolean }) {
               args={[arch.barkGeo, assets.barkMat, count]}
               castShadow
               receiveShadow
+              frustumCulled={false}
             />
-            {/* Sin castShadow en tarjetas alpha-test: gran mejora de FPS en movil/iOS */}
+            {/* Copa con sombra moteada suave en el suelo (sin glitches ni caida de FPS) */}
             <instancedMesh
               ref={(el) => {
                 blossomRefs.current[idx] = el
               }}
               args={[arch.blossomGeo, assets.blossomMats[arch.texVariant], count]}
               receiveShadow
+              frustumCulled={false}
+            />
+            <instancedMesh
+              ref={(el) => {
+                shadowRefs.current[idx] = el
+              }}
+              args={[assets.shadowGeo, assets.shadowMat, count]}
+              frustumCulled={false}
             />
           </group>
         )

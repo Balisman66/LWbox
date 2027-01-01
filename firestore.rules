@@ -71,7 +71,7 @@ service cloud.firestore {
 
     function isValidEquippedMap(m) {
       return m is map
-        && m.size() <= 12
+        && m.size() <= 14
         && m.keys().hasOnly([
           'shirt',
           'pants',
@@ -84,7 +84,9 @@ service cloud.firestore {
           'necklace',
           'mask',
           'helmet',
-          'weapon'
+          'weapon',
+          'trail',
+          'aura'
         ])
         && isValidSlotValue(m, 'shirt')
         && isValidSlotValue(m, 'pants')
@@ -97,7 +99,9 @@ service cloud.firestore {
         && isValidSlotValue(m, 'necklace')
         && isValidSlotValue(m, 'mask')
         && isValidSlotValue(m, 'helmet')
-        && isValidSlotValue(m, 'weapon');
+        && isValidSlotValue(m, 'weapon')
+        && isValidSlotValue(m, 'trail')
+        && isValidSlotValue(m, 'aura');
     }
 
     function isValidPlayerPresence(data, ownerUid) {

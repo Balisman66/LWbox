@@ -367,10 +367,10 @@ export function Trees({ theme = 'default' }: { theme?: TreesTheme }) {
 
   return (
     <group>
-      <instancedMesh ref={trunks} args={[geo.trunk, geo.trunkMat, data.trunks.length]} castShadow receiveShadow visible={showDefault} />
-      <instancedMesh ref={leaves} args={[geo.leaf, geo.leafMat, data.blobs.length]} castShadow receiveShadow visible={showDefault} />
-      <instancedMesh ref={bushes} args={[geo.leaf, geo.leafMat, data.bushes.length]} castShadow receiveShadow visible={showDefault} />
-      <instancedMesh ref={rocks} args={[geo.rock, geo.rockMat, data.rocks.length]} castShadow receiveShadow />
+      <instancedMesh ref={trunks} args={[geo.trunk, geo.trunkMat, data.trunks.length]} castShadow receiveShadow frustumCulled={false} visible={showDefault} />
+      <instancedMesh ref={leaves} args={[geo.leaf, geo.leafMat, data.blobs.length]} castShadow receiveShadow frustumCulled={false} visible={showDefault} />
+      <instancedMesh ref={bushes} args={[geo.leaf, geo.leafMat, data.bushes.length]} castShadow receiveShadow frustumCulled={false} visible={showDefault} />
+      <instancedMesh ref={rocks} args={[geo.rock, geo.rockMat, data.rocks.length]} castShadow receiveShadow frustumCulled={false} />
     </group>
   )
 }

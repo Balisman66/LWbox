@@ -9,6 +9,8 @@ import type { RemotePlayer } from '@/lib/firebase/presence'
 import { getPantsMaterials, getShirtMaterials } from '@/lib/shop/textures'
 import { BackpackGear, HeadGear, HeldWeapon, NecklaceGear, ShoeGear, WingsGear, WristGear } from './AvatarGear'
 import { OverheadTag } from './OverheadTag'
+import { AuraEffect } from './AuraEffects'
+import { RemoteTrailEffect, type TrailPose } from './TrailEffects'
 
 function lerpAngle(a: number, b: number, t: number): number {
   let d = (b - a) % (Math.PI * 2)
@@ -73,6 +75,14 @@ function RemoteAvatar({
   const targetRef = useRef(player)
   targetRef.current = player
 
+  const trailPoseRef = useRef<TrailPose>({
+    x: player.x,
+    y: player.y - PLAYER_HALF.y,
+    z: player.z,
+    facing: player.facing,
+    moving: false,
+    grounded: true,
+  })
   const state = useRef({
     x: player.x,
     y: player.y - PLAYER_HALF.y,
@@ -116,6 +126,13 @@ function RemoteAvatar({
     g.rotation.y = s.facing
 
     const moving = t.speed > 0.8 && t.grounded
+    const tp = trailPoseRef.current
+    tp.x = s.x
+    tp.y = s.y
+    tp.z = s.z
+    tp.facing = s.facing
+    tp.moving = moving
+    tp.grounded = t.grounded
     const targetSwing = moving ? 1 : 0
     s.swing += (targetSwing - s.swing) * (1 - Math.exp(-dt * 10))
     if (moving) s.phase += dt * Math.min(18, Math.max(6, t.speed * 0.6))
@@ -147,7 +164,8 @@ function RemoteAvatar({
   const hpRatio = Math.max(0, Math.min(1, (player.hp ?? 100) / 100))
 
   return (
-    <group ref={root} position={[player.x, player.y - PLAYER_HALF.y, player.z]}>
+    <>
+      <group ref={root} position={[player.x, player.y - PLAYER_HALF.y, player.z]}>
       <group ref={body}>
         {/* Legs & Pants & Shoes */}
         <group ref={legL} position={[-0.5, 2, 0]}>
@@ -252,7 +270,10 @@ function RemoteAvatar({
         chatText={chatText}
         y={6.35}
       />
-    </group>
+        <AuraEffect id={eq.aura} />
+      </group>
+      <RemoteTrailEffect id={eq.trail} getPose={() => trailPoseRef.current} />
+    </>
   )
 }
 

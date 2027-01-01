@@ -7,6 +7,8 @@ import type { EmoKit } from '@/lib/game/emo'
 import type { EquippedGear } from '@/lib/shop/catalog'
 import { getPantsMaterials, getShirtMaterials } from '@/lib/shop/textures'
 import { BackpackGear, HeadGear, HeldWeapon, NecklaceGear, ShoeGear, WingsGear, WristGear } from './AvatarGear'
+import { AuraEffect } from './AuraEffects'
+import { PreviewTrailEffect } from './TrailEffects'
 
 const PREVIEW_GEO = {
   torso: new THREE.BoxGeometry(2, 2, 1),
@@ -138,6 +140,8 @@ function Mannequin({
         </group>
       </group>
 
+      <AuraEffect id={equipped.aura} />
+      <PreviewTrailEffect id={equipped.trail} />
       {/* Pedestal disc */}
       <mesh position={[0, -0.14, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <circleGeometry args={[2.55, 32]} />

@@ -318,7 +318,8 @@ function SakuraHeroModel({ active }: { active: boolean }) {
       action.play()
     }
 
-    return { model: root, mixer: animMixer, haloTex: tex }
+    const shadowTex = createGlowTexture('rgba(20, 32, 22, 0.34)', 'rgba(20, 32, 22, 0.16)')
+    return { model: root, mixer: animMixer, haloTex: tex, shadowTex }
   }, [gltf])
 
   useEffect(() => {
@@ -326,6 +327,7 @@ function SakuraHeroModel({ active }: { active: boolean }) {
     return () => {
       built.mixer.stopAllAction()
       built.haloTex.dispose()
+      built.shadowTex.dispose()
       built.model.traverse((o) => {
         if (o instanceof THREE.Sprite) o.material.dispose()
       })
@@ -346,6 +348,18 @@ function SakuraHeroModel({ active }: { active: boolean }) {
   return (
     <group position={HERO_SAKURA_POS} scale={1.85} rotation={[0, -0.55, 0]} visible={active}>
       <primitive object={built.model} />
+      {/* Sombra suave moteada de la copa del Sakura heroico alineada con la direccion real del sol */}
+      <mesh position={[-0.95, 0.025, -2.15]} rotation={[-Math.PI / 2, 0, 0]} scale={[1.15, 0.96, 1]}>
+        <planeGeometry args={[5.4, 5.4]} />
+        <meshBasicMaterial
+          map={built.shadowTex}
+          transparent
+          depthWrite={false}
+          polygonOffset
+          polygonOffsetFactor={-1}
+          polygonOffsetUnits={-1}
+        />
+      </mesh>
       <pointLight
         ref={lanternLightRef}
         color="#ffb45e"
@@ -954,6 +968,7 @@ function OrganicWildlifeWorld({ active }: { active: boolean }) {
           ref={realPatchRef}
           args={[realAssets.grassPatch.geo, realAssets.grassPatch.mat, scatter.realPatches.length]}
           receiveShadow
+          frustumCulled={false}
         />
       )}
 
@@ -964,6 +979,7 @@ function OrganicWildlifeWorld({ active }: { active: boolean }) {
           args={[realAssets.shrubA.geo, realAssets.shrubA.mat, scatter.shrubsA.length]}
           castShadow
           receiveShadow
+          frustumCulled={false}
         />
       )}
       {realAssets.shrubB && (
@@ -972,22 +988,27 @@ function OrganicWildlifeWorld({ active }: { active: boolean }) {
           args={[realAssets.shrubB.geo, realAssets.shrubB.mat, scatter.shrubsB.length]}
           castShadow
           receiveShadow
+          frustumCulled={false}
         />
       )}
 
-      {/* Rocas REALES Rock_0 / Rock_1 extraidas del GLB */}
+      {/* Rocas REALES Rock_0 / Rock_1 extraidas del GLB (con sombras reales, muy livianas) */}
       {realAssets.rockA && (
         <instancedMesh
           ref={rockARef}
           args={[realAssets.rockA.geo, realAssets.rockA.mat, scatter.rocksA.length]}
+          castShadow
           receiveShadow
+          frustumCulled={false}
         />
       )}
       {realAssets.rockB && (
         <instancedMesh
           ref={rockBRef}
           args={[realAssets.rockB.geo, realAssets.rockB.mat, scatter.rocksB.length]}
+          castShadow
           receiveShadow
+          frustumCulled={false}
         />
       )}
 
@@ -997,12 +1018,13 @@ function OrganicWildlifeWorld({ active }: { active: boolean }) {
           ref={reedRef}
           args={[realAssets.reed.geo, realAssets.reed.mat, scatter.reeds.length]}
           receiveShadow
+          frustumCulled={false}
         />
       )}
 
       {/* Flores silvestres suaves */}
-      <instancedMesh ref={stemRef} args={[realAssets.stemGeo, realAssets.stemMat, scatter.flowers.length]} />
-      <instancedMesh ref={flowerRef} args={[realAssets.flowerGeo, realAssets.flowerMat, scatter.flowers.length]} />
+      <instancedMesh ref={stemRef} args={[realAssets.stemGeo, realAssets.stemMat, scatter.flowers.length]} frustumCulled={false} />
+      <instancedMesh ref={flowerRef} args={[realAssets.flowerGeo, realAssets.flowerMat, scatter.flowers.length]} frustumCulled={false} />
 
       {/* Estanque real, nenufares, ondas, tronco caido, hongos y piedras integrados SIN borde ovalado */}
       <group

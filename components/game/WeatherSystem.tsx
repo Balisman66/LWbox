@@ -4,6 +4,88 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { GameEngine } from '@/lib/game/engine'
+import { loadCachedTexture } from '@/lib/game/glbCache'
+
+const MOON_ALBEDO_URL = '/roblox/textures/moon-albedo.jpg'
+const MOON_BUMP_URL = '/roblox/textures/moon-bump.jpg'
+
+const MOON_VERT = /* glsl */ `
+  varying vec2 vUv;
+  varying vec3 vNormalWorld;
+  varying vec3 vWorldPos;
+  void main() {
+    vUv = uv;
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorldPos = wp.xyz;
+    vNormalWorld = normalize(mat3(modelMatrix) * normal);
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }
+`
+
+const MOON_FRAG = /* glsl */ `
+  uniform sampler2D uMap;
+  uniform sampler2D uBump;
+  uniform vec3 uSunDir;
+  varying vec2 vUv;
+  varying vec3 vNormalWorld;
+  varying vec3 vWorldPos;
+
+  void main() {
+    // Albedo real NASA LROC (sRGB -> lineal aproximado para respuesta natural)
+    vec3 albedo = pow(texture2D(uMap, vUv).rgb, vec3(2.2));
+
+    // Perturbacion de relieve real de crateres a partir del mapa de altura lunar
+    vec2 texel = vec2(1.0 / 1024.0, 1.0 / 512.0);
+    float hC = texture2D(uBump, vUv).r;
+    float hR = texture2D(uBump, vUv + vec2(texel.x, 0.0)).r;
+    float hU = texture2D(uBump, vUv + vec2(0.0, texel.y)).r;
+
+    vec3 N = normalize(vNormalWorld);
+    vec3 up = abs(N.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    vec3 T = normalize(cross(up, N));
+    vec3 B = normalize(cross(N, T));
+    vec3 Nb = normalize(N + T * ((hC - hR) * 14.0) + B * ((hC - hU) * 14.0));
+
+    vec3 L = normalize(uSunDir);
+    vec3 V = normalize(cameraPosition - vWorldPos);
+
+    float ndl = max(dot(Nb, L), 0.0);
+    float macroNdl = max(dot(N, L), 0.0);
+    // Modelo dusty-regolith tipo Lommel-Seeliger para evitar aspecto plastico
+    float ndv = max(dot(N, V), 0.05);
+    float lommel = ndl / (ndl + ndv * 0.55 + 0.001);
+    float shade = mix(macroNdl, lommel, 0.72);
+    // Contraste cinematografico real de mares oscuros y tierras altas brillantes
+    vec3 sunlit = albedo * vec3(1.16, 1.15, 1.12) * (0.28 + shade * 1.42);
+    // Luz cenicienta azulada muy sutil en el borde en sombra (Earthshine)
+    vec3 earthshine = albedo * vec3(0.14, 0.22, 0.38) * (1.0 - smoothstep(0.0, 0.5, macroNdl));
+    // Brillo atmosferico fino en el limbo
+    float rim = pow(1.0 - ndv, 3.0) * (0.22 + 0.55 * macroNdl);
+    vec3 col = sunlit + earthshine + vec3(0.68, 0.80, 1.0) * rim * 0.28;
+
+    // Retorno sRGB suave y limpio
+    col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
+    gl_FragColor = vec4(col, 1.0);
+  }
+`
+
+function createMoonHaloTexture(): THREE.CanvasTexture {
+  const size = 256
+  const c = document.createElement('canvas')
+  c.width = size
+  c.height = size
+  const ctx = c.getContext('2d')!
+  const g = ctx.createRadialGradient(128, 128, 18, 128, 128, 128)
+  g.addColorStop(0.0, 'rgba(235, 244, 255, 0.65)')
+  g.addColorStop(0.26, 'rgba(182, 212, 255, 0.30)')
+  g.addColorStop(0.55, 'rgba(120, 165, 235, 0.09)')
+  g.addColorStop(1.0, 'rgba(0, 0, 0, 0)')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, size, size)
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
 
 export type WeatherMode = 'day' | 'rain' | 'snow' | 'matrix' | 'night'
 
@@ -172,6 +254,19 @@ function SnowEffect({ engine, active }: { engine: GameEngine; active: boolean })
 function NightSky({ engine, active }: { engine: GameEngine; active: boolean }) {
   const groupRef = useRef<THREE.Group>(null)
   const starsMatRef = useRef<THREE.PointsMaterial>(null)
+  const [moonTex, setMoonTex] = useState<[THREE.Texture, THREE.Texture] | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([loadCachedTexture(MOON_ALBEDO_URL), loadCachedTexture(MOON_BUMP_URL)])
+      .then(([albedo, bump]) => {
+        if (!cancelled) setMoonTex([albedo, bump])
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const starsGeo = useMemo(() => {
     const positions = new Float32Array(STAR_COUNT * 3)
@@ -188,11 +283,61 @@ function NightSky({ engine, active }: { engine: GameEngine; active: boolean }) {
     return geo
   }, [])
 
+  const moonAssets = useMemo(() => {
+    if (!moonTex) return null
+    const [albedo, bump] = moonTex
+    albedo.wrapS = THREE.RepeatWrapping
+    albedo.wrapT = THREE.ClampToEdgeWrapping
+    albedo.colorSpace = THREE.NoColorSpace // El shader hace pow(2.2) exacto
+    albedo.anisotropy = 4
+    albedo.needsUpdate = true
+
+    bump.wrapS = THREE.RepeatWrapping
+    bump.wrapT = THREE.ClampToEdgeWrapping
+    bump.colorSpace = THREE.NoColorSpace
+    bump.anisotropy = 4
+    bump.needsUpdate = true
+
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uMap: { value: albedo },
+        uBump: { value: bump },
+        // Luz solar lateral suave para resaltar crateres reales en relieve 3D
+        uSunDir: { value: new THREE.Vector3(0.55, 0.35, 0.76).normalize() },
+      },
+      vertexShader: MOON_VERT,
+      fragmentShader: MOON_FRAG,
+      fog: false,
+    })
+
+    const haloTex = createMoonHaloTexture()
+    const haloMat = new THREE.SpriteMaterial({
+      map: haloTex,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    })
+
+    const geo = new THREE.SphereGeometry(17.5, 48, 48)
+    return { mat, haloTex, haloMat, geo }
+  }, [moonTex])
+
   useEffect(() => {
     return () => {
       starsGeo.dispose()
     }
   }, [starsGeo])
+
+  useEffect(() => {
+    if (!moonAssets) return
+    return () => {
+      moonAssets.mat.dispose()
+      moonAssets.haloTex.dispose()
+      moonAssets.haloMat.dispose()
+      moonAssets.geo.dispose()
+    }
+  }, [moonAssets])
 
   useFrame((state) => {
     if (!active) return
@@ -217,15 +362,13 @@ function NightSky({ engine, active }: { engine: GameEngine; active: boolean }) {
           depthWrite={false}
         />
       </points>
-      {/* Glowing full moon */}
-      <mesh position={[-95, 132, -165]}>
-        <sphereGeometry args={[14, 20, 20]} />
-        <meshBasicMaterial color="#f5f8ff" fog={false} />
-      </mesh>
-      <mesh position={[-95, 132, -165]}>
-        <sphereGeometry args={[21, 16, 16]} />
-        <meshBasicMaterial color="#9ec5ff" transparent opacity={0.14} depthWrite={false} fog={false} />
-      </mesh>
+      {/* Luna hiperrealista con textura real NASA LROC + relieve de crateres + corona atmosferica */}
+      {moonAssets && (
+        <group position={[-95, 132, -165]}>
+          <mesh geometry={moonAssets.geo} material={moonAssets.mat} rotation={[0.12, -1.42, 0.08]} />
+          <sprite material={moonAssets.haloMat} scale={[68, 68, 1]} />
+        </group>
+      )}
     </group>
   )
 }
@@ -235,9 +378,9 @@ function MatrixRainEffect({ engine, active }: { engine: GameEngine; active: bool
   const accumRef = useRef(0)
 
   const state = useMemo(() => {
-    // 512x512 en lugar de 1024x1024: 4x mas rapido en CPU y subida GPU en movil/iOS
-    const size = 512
-    const fontSize = 14
+    // Mantenemos nitidez total de 1024x1024 en /matrix (ahora sin lag gracias al cache y environment fijo)
+    const size = 1024
+    const fontSize = 18
     const cols = Math.floor(size / fontSize)
     const rows = size / fontSize
     const canvas = document.createElement('canvas')
@@ -247,7 +390,7 @@ function MatrixRainEffect({ engine, active }: { engine: GameEngine; active: bool
     ctx.clearRect(0, 0, size, size)
 
     const drops = Array.from({ length: cols }, (_, i) => Math.floor(rand(i * 4.7 + 31) * rows))
-    const speeds = Array.from({ length: cols }, (_, i) => 0.65 + rand(i * 9.3 + 32) * 1.15)
+    const speeds = Array.from({ length: cols }, (_, i) => 0.65 + rand(i * 9.3 + 32) * 1.2)
     const lastChars = Array.from({ length: cols }, () => '0')
 
     const texture = new THREE.CanvasTexture(canvas)
@@ -257,10 +400,10 @@ function MatrixRainEffect({ engine, active }: { engine: GameEngine; active: bool
     texture.minFilter = THREE.LinearFilter
     texture.magFilter = THREE.LinearFilter
 
-    // Pre-siembra rapida para arrancar vivo desde el frame 1 sin trabar
+    // Siembra inicial viva desde el frame 1
     ctx.font = `bold ${fontSize}px monospace`
     ctx.textBaseline = 'top'
-    for (let step = 0; step < 18; step++) {
+    for (let step = 0; step < 30; step++) {
       ctx.globalCompositeOperation = 'destination-out'
       ctx.fillStyle = 'rgba(0,0,0,0.11)'
       ctx.fillRect(0, 0, size, size)

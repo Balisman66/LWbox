@@ -286,6 +286,33 @@ function ItemArt({ item }: { item: ShopItem }) {
           <rect x="96" y="42" width="12" height="8" rx="2" fill={c2} />
         </g>
       )}
+      {item.category === 'trails' && (
+        <g>
+          <path d="M12 68 C 34 40, 56 76, 84 44 C 95 32, 102 30, 110 28 C 102 48, 92 60, 74 68 C 52 78, 30 78, 12 68 Z" fill={c1} opacity="0.92" />
+          <path d="M22 66 C 40 48, 58 68, 86 42 C 94 34, 100 32, 106 31 C 94 46, 82 54, 68 60 C 50 67, 34 69, 22 66 Z" fill={c2} opacity="0.85" />
+          <ellipse cx="30" cy="82" rx="7" ry="10" transform="rotate(-18 30 82)" fill={c1} stroke={c2} strokeWidth="2" />
+          <ellipse cx="52" cy="76" rx="7" ry="10" transform="rotate(-12 52 76)" fill={c1} stroke={c2} strokeWidth="2" />
+          <ellipse cx="74" cy="68" rx="6.5" ry="9.5" transform="rotate(-16 74 68)" fill={c1} stroke={c2} strokeWidth="2" />
+          <circle cx="96" cy="24" r="3" fill={c2} />
+          <circle cx="76" cy="28" r="2.2" fill={c2} opacity="0.8" />
+          <circle cx="48" cy="40" r="2.5" fill={c2} opacity="0.65" />
+        </g>
+      )}
+      {item.category === 'auras' && (
+        <g>
+          <ellipse cx="60" cy="84" rx="34" ry="8" fill={c1} opacity="0.55" stroke={c2} strokeWidth="2" />
+          <rect x="50" y="34" width="20" height="24" rx="4" fill="#1e293b" stroke={c2} strokeWidth="1.5" opacity="0.8" />
+          <circle cx="60" cy="25" r="8" fill="#1e293b" stroke={c2} strokeWidth="1.5" opacity="0.85" />
+          <ellipse cx="60" cy="64" rx="30" ry="9" transform="rotate(-12 60 64)" fill="none" stroke={c2} strokeWidth="3.5" opacity="0.92" />
+          <ellipse cx="60" cy="46" rx="26" ry="8" transform="rotate(16 60 46)" fill="none" stroke={c1} strokeWidth="4" opacity="0.95" />
+          <ellipse cx="60" cy="30" rx="20" ry="6" transform="rotate(-10 60 30)" fill="none" stroke={c2} strokeWidth="2.8" opacity="0.88" />
+          <path d="M36 78 C 28 54, 42 36, 52 16" fill="none" stroke={c2} strokeWidth="2.5" strokeLinecap="round" opacity="0.75" />
+          <path d="M84 78 C 92 54, 78 36, 68 16" fill="none" stroke={c1} strokeWidth="3" strokeLinecap="round" opacity="0.8" />
+          <circle cx="34" cy="26" r="2.8" fill={c2} />
+          <circle cx="88" cy="34" r="2.5" fill={c2} />
+          <circle cx="60" cy="12" r="3" fill={c3} />
+        </g>
+      )}
     </svg>
   )
 }

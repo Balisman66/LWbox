@@ -22,6 +22,8 @@ import type { TerrainTheme, TreesTheme } from '@/lib/firebase/worldSettings'
 import type { RemotePlayer } from '@/lib/firebase/presence'
 import { getShopItem, type EquippedGear } from '@/lib/shop/catalog'
 import { WeatherSystem, type WeatherMode } from './WeatherSystem'
+import { AuraEffect } from './AuraEffects'
+import { LocalTrailEffect } from './TrailEffects'
 
 export interface ShotHitResult {
   hitUid: string | null
@@ -210,6 +212,7 @@ export function Scene({
   }, [])
 
   const avatar = useRef<AvatarHandle>(null)
+  const localAuraRef = useRef<THREE.Group>(null)
   const cam = useRef({
     tx: engine.pos.x,
     ty: engine.pos.y + CAMERA_FOCUS_Y,
@@ -284,6 +287,9 @@ export function Scene({
     avatar.current?.update(dt)
     if (ghostRingRef.current) {
       ghostRingRef.current.position.set(engine.pos.x, engine.pos.y - PLAYER_HALF.y + 0.14, engine.pos.z)
+    }
+    if (localAuraRef.current) {
+      localAuraRef.current.position.set(engine.pos.x, engine.pos.y - PLAYER_HALF.y, engine.pos.z)
     }
 
     // camara estilo Roblox: sigue la cabeza, el zoom va de la espalda (primera persona) a 128 studs
@@ -513,6 +519,10 @@ export function Scene({
           variant={character === 'emo-girl' ? 'girl' : 'boy'}
         />
       )}
+      <group ref={localAuraRef} visible={!localInvisible}>
+        <AuraEffect id={equipped.aura} />
+      </group>
+      <LocalTrailEffect engine={engine} id={equipped.trail} hidden={localInvisible} />
       {localInvisible && (
         <mesh ref={ghostRingRef} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[0.95, 1.35, 24]} />
