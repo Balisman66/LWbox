@@ -12,6 +12,7 @@ import { CLASSIC_HOUSES } from './ClassicScenery'
 import { getTreeSites } from './Trees'
 import { HERO_SAKURA_CLEAR_X, HERO_SAKURA_CLEAR_Z, RealSakuraForest } from './RealSakuraForest'
 import { SAKURA_BENCH_CLEAR_R, SAKURA_BENCH_POS, SakuraBench } from './SakuraBench'
+import { buildOrganicTerrainOnce, type GrassClumpBuffers, type TerrainWorkerOutput } from '@/lib/game/terrainWorker'
 
 const SAKURA_GLB_URL = '/roblox/models/sakura-mistico.glb'
 const TERRAIN_GLB_URL = '/roblox/models/terrain-wildlife-living.glb'
@@ -47,9 +48,15 @@ const GROUND_MIN_Z = -44
 const GROUND_CENTER_Z = 66
 const GROUND_BASE_Y = 0.01
 
-// Cesped fino autentico de Terrain_Wildlife_Living.glb, 100% ESTATICO por todo el mapa (sin circulo de revelado)
-const STATIC_GRASS_CELL = 2.85
-const EDGE_GRASS_TARGET = 920
+// Cesped fino denso en mechones agrupados (fiel a IMG_9532), 100% ESTATICO por todo el mapa (sin circulo de revelado)
+const STATIC_GRASS_CELL = 2.65
+const EDGE_GRASS_TARGET = 1040
+const MEADOW_BLADES_PER_CLUMP = 28
+const MEADOW_SUB_TUFTS = 4
+const MEADOW_SPREAD = 2.85
+const EDGE_BLADES_PER_CLUMP = 24
+const EDGE_SUB_TUFTS = 4
+const EDGE_SPREAD = 1.65
 
 const REAL_SHRUB_COUNT = 78
 const REAL_ROCK_COUNT = 92
@@ -437,12 +444,12 @@ function createStaticLivingGrassMaterial(
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
-    roughness: 0.85,
+    roughness: 0.84,
     metalness: 0.0,
-    emissive: 0x16240c,
-    emissiveIntensity: 0.35,
+    emissive: 0x1c2b14,
+    emissiveIntensity: 0.42,
     side: THREE.DoubleSide,
-    envMapIntensity: 0.45,
+    envMapIntensity: 0.48,
   })
 
   mat.customProgramCacheKey = () => cacheKey
@@ -510,10 +517,10 @@ varying float vGrassTip;
       '#include <color_fragment>',
       `
 #include <color_fragment>
-vec3 gWarmTint = vec3(1.10, 1.04, 0.90);
-vec3 gLushTint = vec3(0.86, 1.06, 0.84);
+vec3 gWarmTint = vec3(1.06, 1.06, 0.94);
+vec3 gLushTint = vec3(0.88, 1.08, 0.90);
 diffuseColor.rgb *= mix(gWarmTint, gLushTint, vGrassLush);
-diffuseColor.rgb *= mix(0.88, 1.08, vGrassTip);
+diffuseColor.rgb *= mix(0.88, 1.12, vGrassTip);
 `,
     )
   }
@@ -1064,22 +1071,78 @@ interface ButterflySpeciesAsset {
   bodyMat: THREE.MeshStandardMaterial
 }
 
+function geometryFromGrassBuffers(buf: GrassClumpBuffers): THREE.BufferGeometry {
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.BufferAttribute(buf.positions, 3))
+  geo.setAttribute('color', new THREE.BufferAttribute(buf.colors, 3))
+  geo.setAttribute('normal', new THREE.BufferAttribute(buf.normals, 3))
+  geo.setAttribute('uv', new THREE.BufferAttribute(buf.uvs, 2))
+  geo.setIndex(new THREE.BufferAttribute(buf.indices, 1))
+  geo.computeBoundingSphere()
+  return geo
+}
+
 function OrganicWildlifeWorld({ active }: { active: boolean }) {
   const [bundle, setBundle] = useState<{
     gltf: GLTF
     diffuse: THREE.Texture
     normal: THREE.Texture
+    workerData: TerrainWorkerOutput
   } | null>(null)
 
   useEffect(() => {
     let cancelled = false
+    const treeSites: [number, number][] = getTreeSites()
+      .filter((s) => s.y === 0)
+      .map((s) => [s.x, s.z])
+    const houses: [number, number][] = CLASSIC_HOUSES.map((h) => [h.position[0], h.position[2]])
+
     Promise.all([
       loadCachedGLTF(TERRAIN_GLB_URL),
       loadCachedTexture(TERRAIN_DIFFUSE_URL),
       loadCachedTexture(TERRAIN_NORMAL_URL),
+      // Hilo paralelo (Web Worker) ejecutado UNA sola vez con Transferable buffers (cero freeze)
+      buildOrganicTerrainOnce({
+        groundW: GROUND_W,
+        groundD: GROUND_D,
+        groundMinX: GROUND_MIN_X,
+        groundMinZ: GROUND_MIN_Z,
+        groundCenterZ: GROUND_CENTER_Z,
+        groundBaseY: GROUND_BASE_Y,
+        segX: 160,
+        segZ: 136,
+        pondWorldX: POND_WORLD_X,
+        pondWorldZ: POND_WORLD_Z,
+        pondAnchorScale: POND_ANCHOR_SCALE,
+        pondBedY: POND_BED_Y,
+        glbPondRx: GLB_POND_RX,
+        glbPondRz: GLB_POND_RZ,
+        heroSakuraX: HERO_SAKURA_POS[0],
+        heroSakuraZ: HERO_SAKURA_POS[2],
+        benchX: SAKURA_BENCH_POS[0],
+        benchZ: SAKURA_BENCH_POS[2],
+        benchClearR: SAKURA_BENCH_CLEAR_R,
+        staticGrassCell: STATIC_GRASS_CELL,
+        edgeGrassTarget: EDGE_GRASS_TARGET,
+        meadowBladesPerClump: MEADOW_BLADES_PER_CLUMP,
+        meadowSpread: MEADOW_SPREAD,
+        meadowSubTufts: MEADOW_SUB_TUFTS,
+        edgeBladesPerClump: EDGE_BLADES_PER_CLUMP,
+        edgeSpread: EDGE_SPREAD,
+        edgeSubTufts: EDGE_SUB_TUFTS,
+        shrubTarget: REAL_SHRUB_COUNT,
+        rockTarget: REAL_ROCK_COUNT,
+        reedTarget: REAL_REED_COUNT,
+        flowerTarget: FLOWER_COUNT,
+        butterflySpeciesCount: BUTTERFLY_SPECIES_COUNT,
+        butterfliesPerSpecies: BUTTERFLIES_PER_SPECIES,
+        pathSegs: PATH_SEGS,
+        treeSites,
+        houses,
+      }),
     ])
-      .then(([gltf, diffuse, normal]) => {
-        if (!cancelled) setBundle({ gltf, diffuse, normal })
+      .then(([gltf, diffuse, normal, workerData]) => {
+        if (!cancelled) setBundle({ gltf, diffuse, normal, workerData })
       })
       .catch(() => {})
     return () => {
@@ -1089,71 +1152,16 @@ function OrganicWildlifeWorld({ active }: { active: boolean }) {
 
   const realAssets = useMemo(() => {
     if (!bundle) return null
-    const { gltf, diffuse, normal } = bundle
+    const { gltf, diffuse, normal, workerData } = bundle
     const src = gltf.scene
 
-    // 1. Suelo 260x220 con texturas EXACTAS GroundDetail / GroundNormal y paleta lineal ORIGINAL de build-terrain.mjs
-    const groundGeo = new THREE.PlaneGeometry(GROUND_W, GROUND_D, 160, 136)
-    groundGeo.rotateX(-Math.PI / 2)
-    groundGeo.translate(0, 0, GROUND_CENTER_Z)
-
-    const pos = groundGeo.attributes.position as THREE.BufferAttribute
-    const colors = new Float32Array(pos.count * 3)
-    const treeSites = getTreeSites().filter((s) => s.y === 0)
-
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i)
-      const z = pos.getZ(i)
-      pos.setY(i, getMeadowHeight(x, z))
-
-      const moisture = fbm2(x * 0.065 + 31, z * 0.065 + 17)
-      // Pradera seca calida <-> verde exuberante (EXACTO de Terrain_Wildlife_Living.glb / IMG_9529)
-      let r = lerp(0.52, 0.24, moisture)
-      let g = lerp(0.52, 0.46, moisture)
-      let b = lerp(0.24, 0.16, moisture)
-
-      // Sombra suave bajo arboles
-      for (let t = 0; t < treeSites.length; t++) {
-        const dx = Math.abs(x - treeSites[t].x)
-        const dz = Math.abs(z - treeSites[t].z)
-        if (dx < 6.5 && dz < 6.5) {
-          const d = Math.hypot(dx, dz)
-          if (d < 6.5) {
-            const shade = (1 - d / 6.5) * 0.28
-            r = lerp(r, 0.18, shade)
-            g = lerp(g, 0.26, shade)
-            b = lerp(b, 0.12, shade)
-          }
-        }
-      }
-
-      // Camino de tierra organico ORIGINAL (lineal [0.60, 0.46, 0.31])
-      const pw = getPathWeight(x, z)
-      if (pw > 0.01) {
-        r = lerp(r, 0.60, pw * 0.94)
-        g = lerp(g, 0.46, pw * 0.94)
-        b = lerp(b, 0.31, pw * 0.94)
-      }
-
-      // Orilla arenosa del estanque -> lodo oscuro bajo el agua
-      const pd = getPondLocalDist(x, z)
-      if (pd < 1.24) {
-        const shore = sstep(1.24, 0.98, pd) * 0.8
-        r = lerp(r, 0.64, shore)
-        g = lerp(g, 0.56, shore)
-        b = lerp(b, 0.40, shore)
-        const deep = sstep(0.95, 0.72, pd)
-        r = lerp(r, 0.36, deep)
-        g = lerp(g, 0.34, deep)
-        b = lerp(b, 0.24, deep)
-      }
-
-      colors[i * 3] = r
-      colors[i * 3 + 1] = g
-      colors[i * 3 + 2] = b
-    }
-    groundGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-    groundGeo.computeVertexNormals()
+    // 1. Suelo 260x220 construido en Web Worker con texturas EXACTAS GroundDetail / GroundNormal y paleta ORIGINAL
+    const groundGeo = new THREE.BufferGeometry()
+    groundGeo.setAttribute('position', new THREE.BufferAttribute(workerData.groundPositions, 3))
+    groundGeo.setAttribute('normal', new THREE.BufferAttribute(workerData.groundNormals, 3))
+    groundGeo.setAttribute('color', new THREE.BufferAttribute(workerData.groundColors, 3))
+    groundGeo.setAttribute('uv', new THREE.BufferAttribute(workerData.groundUvs, 2))
+    groundGeo.setIndex(new THREE.BufferAttribute(workerData.groundIndices, 1))
     groundGeo.computeBoundingSphere()
 
     const dTex = diffuse.clone()
@@ -1182,12 +1190,20 @@ function OrganicWildlifeWorld({ active }: { active: boolean }) {
       envMapIntensity: 0.38,
     })
 
-    // 2. Cesped fino sedoso autentico (5 verts / 3 tris) 100% ESTATICO mundial en toda la baseplate
-    const maskTex = createGrassMaskTexture()
-    const meadowGrassGeo = createAuthenticGrassClumpGeometry(101, 18, 3.15, 0.036, 0.062, 0.42, 0.92)
-    const edgeGrassGeo = createAuthenticGrassClumpGeometry(202, 16, 1.55, 0.034, 0.058, 0.40, 0.88)
-    const meadowGrass = createStaticLivingGrassMaterial(maskTex, 'lwbox-authentic-meadow-grass-v3')
-    const edgeGrass = createStaticLivingGrassMaterial(maskTex, 'lwbox-authentic-edge-grass-v3')
+    // 2. Cesped fino agrupado denso (buffers generados en Web Worker) 100% ESTATICO mundial
+    const maskTex = new THREE.DataTexture(workerData.maskData, workerData.maskSize, workerData.maskSize, THREE.RGBAFormat)
+    maskTex.minFilter = THREE.LinearFilter
+    maskTex.magFilter = THREE.LinearFilter
+    maskTex.wrapS = THREE.ClampToEdgeWrapping
+    maskTex.wrapT = THREE.ClampToEdgeWrapping
+    maskTex.generateMipmaps = false
+    maskTex.flipY = false
+    maskTex.needsUpdate = true
+
+    const meadowGrassGeo = geometryFromGrassBuffers(workerData.meadowGrassGeo)
+    const edgeGrassGeo = geometryFromGrassBuffers(workerData.edgeGrassGeo)
+    const meadowGrass = createStaticLivingGrassMaterial(maskTex, 'lwbox-authentic-meadow-grass-v4')
+    const edgeGrass = createStaticLivingGrassMaterial(maskTex, 'lwbox-authentic-edge-grass-v4')
 
     // 3. Props REALES extraidos de Terrain_Wildlife_Living.glb
     const shrubA = extractCenteredMesh(src, 'Shrub_0_Foliage', -0.05)
@@ -1408,211 +1424,8 @@ function OrganicWildlifeWorld({ active }: { active: boolean }) {
     }
   }, [realAssets])
 
-  // Distribucion organica 100% ESTATICA en toda la baseplate 260x220
-  const scatter = useMemo(() => {
-    const r = rng(339201)
-    const isBlocked = (x: number, z: number, padHouse = 14) => {
-      if (Math.abs(x) < 8.2 && z > 2 && z < 18) return true
-      if (Math.abs(x) < 5.8 && z < 2) return true
-      if (getPondLocalDist(x, z) < 1.24) return true
-      if (Math.hypot(x - HERO_SAKURA_POS[0], z - HERO_SAKURA_POS[2]) < 7.8) return true
-      if (Math.hypot(x - SAKURA_BENCH_POS[0], z - SAKURA_BENCH_POS[2]) < SAKURA_BENCH_CLEAR_R) return true
-      if (CLASSIC_HOUSES.some(({ position: [hx, , hz] }) => Math.abs(x - hx) < padHouse && Math.abs(z - hz) < padHouse)) {
-        return true
-      }
-      return false
-    }
-
-    // Rejilla estatica fina cubriendo TODA la baseplate 260x220 (fiel a IMG_9529, cero circulo)
-    const meadowClumps: { x: number; z: number; yaw: number; s: number; sy: number }[] = []
-    const cols = Math.floor((GROUND_W - 4) / STATIC_GRASS_CELL)
-    const rows = Math.floor((GROUND_D - 4) / STATIC_GRASS_CELL)
-    for (let gz = 0; gz < rows; gz++) {
-      for (let gx = 0; gx < cols; gx++) {
-        const x = GROUND_MIN_X + 2 + (gx + 0.14 + r() * 0.72) * STATIC_GRASS_CELL
-        const z = GROUND_MIN_Z + 2 + (gz + 0.14 + r() * 0.72) * STATIC_GRASS_CELL
-        if (getPondLocalDist(x, z) < 1.15) continue
-        if (getPathWeight(x, z) > 0.68) continue
-        if (Math.abs(x) < 6.6 && z > 3.2 && z < 16.8) continue
-        if (CLASSIC_HOUSES.some(({ position: [hx, , hz] }) => Math.abs(x - hx) < 10.6 && Math.abs(z - hz) < 10.6)) continue
-        if (Math.hypot(x - SAKURA_BENCH_POS[0], z - SAKURA_BENCH_POS[2]) < 2.2) continue
-        meadowClumps.push({
-          x,
-          z,
-          yaw: r() * Math.PI * 2,
-          s: 0.96 + r() * 0.30,
-          sy: 0.86 + r() * 0.36,
-        })
-      }
-    }
-
-    // Refuerzo tupido estatico bordeando los caminos de tierra y la orilla del estanque
-    const edgeClumps: { x: number; z: number; yaw: number; s: number; sy: number }[] = []
-    for (let i = 0; i < 860 && edgeClumps.length < EDGE_GRASS_TARGET; i++) {
-      const seg = PATH_SEGS[i % PATH_SEGS.length]
-      const t = r()
-      const side = r() < 0.5 ? -1 : 1
-      const dx = seg[2] - seg[0]
-      const dz = seg[3] - seg[1]
-      const len = Math.hypot(dx, dz) || 1
-      const nx = -dz / len
-      const nz = dx / len
-      const dist = seg[4] * (0.72 + r() * 0.58)
-      const x = lerp(seg[0], seg[2], t) + nx * side * dist
-      const z = lerp(seg[1], seg[3], t) + nz * side * dist
-      if (getPondLocalDist(x, z) < 1.16) continue
-      if (getPathWeight(x, z) > 0.56) continue
-      if (Math.abs(x) < 7.2 && z > 3 && z < 17) continue
-      if (Math.hypot(x - SAKURA_BENCH_POS[0], z - SAKURA_BENCH_POS[2]) < 2.8) continue
-      edgeClumps.push({
-        x,
-        z,
-        yaw: r() * Math.PI * 2,
-        s: 0.9 + r() * 0.32,
-        sy: 0.84 + r() * 0.36,
-      })
-    }
-    for (let i = 0; i < 56; i++) {
-      const a = (i / 56) * Math.PI * 2 + (r() - 0.5) * 0.14
-      const rad = 1.24 + r() * 0.24
-      const x = POND_WORLD_X + Math.cos(a) * GLB_POND_RX * POND_ANCHOR_SCALE * rad
-      const z = POND_WORLD_Z + Math.sin(a) * GLB_POND_RZ * POND_ANCHOR_SCALE * rad
-      edgeClumps.push({ x, z, yaw: r() * Math.PI * 2, s: 0.92 + r() * 0.32, sy: 0.9 + r() * 0.38 })
-    }
-
-    // 4 variantes REALES de arbustos
-    const shrubs: { x: number; z: number; s: number; yaw: number }[][] = [[], [], [], []]
-    for (let i = 0; i < 1000; i++) {
-      const total = shrubs[0].length + shrubs[1].length + shrubs[2].length + shrubs[3].length
-      if (total >= REAL_SHRUB_COUNT) break
-      const x = -120 + r() * 240
-      const z = -38 + r() * 204
-      if (isBlocked(x, z, 15)) continue
-      if (getPathWeight(x, z) > 0.25) continue
-      shrubs[total % 4].push({ x, z, s: 1.05 + r() * 0.82, yaw: r() * Math.PI * 2 })
-    }
-
-    // Rocas REALES (incluyendo piedras decorativas alrededor del estanque)
-    const rocksA: { x: number; z: number; sx: number; sy: number; sz: number; yaw: number }[] = []
-    const rocksB: { x: number; z: number; sx: number; sy: number; sz: number; yaw: number }[] = []
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2 + r() * 0.35
-      const x = POND_WORLD_X + Math.cos(a) * GLB_POND_RX * POND_ANCHOR_SCALE * (1.06 + r() * 0.20)
-      const z = POND_WORLD_Z + Math.sin(a) * GLB_POND_RZ * POND_ANCHOR_SCALE * (1.06 + r() * 0.20)
-      const item = {
-        x,
-        z,
-        sx: 0.65 + r() * 0.72,
-        sy: 0.48 + r() * 0.45,
-        sz: 0.65 + r() * 0.65,
-        yaw: r() * Math.PI * 2,
-      }
-      if (i % 2 === 0) rocksA.push(item)
-      else rocksB.push(item)
-    }
-    for (let i = 0; i < 900 && rocksA.length + rocksB.length < REAL_ROCK_COUNT; i++) {
-      const x = -120 + r() * 240
-      const z = -38 + r() * 206
-      if (isBlocked(x, z, 13.5)) continue
-      if (getPathWeight(x, z) > 0.35) continue
-      const item = {
-        x,
-        z,
-        sx: 0.85 + r() * 1.15,
-        sy: 0.65 + r() * 0.72,
-        sz: 0.82 + r() * 0.98,
-        yaw: r() * Math.PI * 2,
-      }
-      if (i % 2 === 0) rocksA.push(item)
-      else rocksB.push(item)
-    }
-
-    // Piedras planas alineadas sobre los senderos originales
-    const stones: { x: number; z: number; sx: number; sz: number; yaw: number }[] = []
-    for (const [ax, az, bx, bz] of PATH_SEGS) {
-      const len = Math.hypot(bx - ax, bz - az)
-      const steps = Math.max(2, Math.floor(len / 5.2))
-      for (let i = 1; i < steps; i++) {
-        const t = i / steps
-        const x = lerp(ax, bx, t) + (r() - 0.5) * 1.25
-        const z = lerp(az, bz, t) + (r() - 0.5) * 1.25
-        if (Math.abs(x) < 7.5 && z > 3 && z < 17) continue
-        if (getPondLocalDist(x, z) < 1.12) continue
-        stones.push({
-          x,
-          z,
-          sx: 0.85 + r() * 0.65,
-          sz: 0.78 + r() * 0.58,
-          yaw: r() * Math.PI * 2,
-        })
-      }
-    }
-
-    // Juncos REALES rodeando la orilla del estanque
-    const reeds: { x: number; z: number; s: number; yaw: number }[] = []
-    for (let i = 0; i < 18; i++) {
-      const a = (i / 18) * Math.PI * 2 + r() * 0.24
-      const rx = POND_WORLD_X + Math.cos(a) * GLB_POND_RX * POND_ANCHOR_SCALE * (1.06 + r() * 0.26)
-      const rz = POND_WORLD_Z + Math.sin(a) * GLB_POND_RZ * POND_ANCHOR_SCALE * (1.06 + r() * 0.26)
-      reeds.push({ x: rx, z: rz, s: 0.95 + r() * 0.58, yaw: r() * Math.PI * 2 })
-    }
-    for (let i = 0; i < 200 && reeds.length < REAL_REED_COUNT; i++) {
-      const x = -105 + r() * 210
-      const z = -30 + r() * 175
-      if (isBlocked(x, z, 15) || getPathWeight(x, z) > 0.2) continue
-      reeds.push({ x, z, s: 0.95 + r() * 0.52, yaw: r() * Math.PI * 2 })
-    }
-
-    // Flores silvestres delicadas
-    const flowers: { x: number; z: number; h: number; s: number; yaw: number; color: string }[] = []
-    const flowerPalette = ['#f8f3e6', '#facd33', '#9e73e6', '#f799bf', '#fa8c40']
-    for (let i = 0; i < 2000 && flowers.length < FLOWER_COUNT; i++) {
-      const x = -118 + r() * 236
-      const z = -36 + r() * 202
-      if (isBlocked(x, z, 13.5)) continue
-      if (getPathWeight(x, z) > 0.32) continue
-      flowers.push({
-        x,
-        z,
-        h: 0.38 + r() * 0.36,
-        s: 0.72 + r() * 0.56,
-        yaw: r() * Math.PI * 2,
-        color: flowerPalette[Math.floor(r() * flowerPalette.length)],
-      })
-    }
-
-    // 54 mariposas detalladas expandidas por todo el mapa (estanque, Sakura, spawn, jardines de casas y praderas)
-    const anchors: [number, number][] = [
-      [POND_WORLD_X, POND_WORLD_Z],
-      [SAKURA_BENCH_POS[0], SAKURA_BENCH_POS[2]],
-      [0, 10],
-      [-26, 24],
-      [84, 32],
-      [-92, 72],
-      [-66, 140],
-      [18, 146],
-      [92, 120],
-    ]
-    const butterflies = Array.from({ length: BUTTERFLY_SPECIES_COUNT }, (_, sp) =>
-      Array.from({ length: BUTTERFLIES_PER_SPECIES }, (__, k) => {
-        const [ax, az] = anchors[(k + sp) % anchors.length]
-        const wide = k >= 6
-        return {
-          cx: wide ? -105 + r() * 210 : ax + (r() - 0.5) * 20,
-          cz: wide ? -30 + r() * 180 : az + (r() - 0.5) * 20,
-          radius: wide ? 10 + r() * 14 : 4.2 + r() * 8.5,
-          y: 1.45 + r() * 2.8,
-          speed: 0.34 + r() * 0.42,
-          phase: r() * Math.PI * 2 + sp * 1.1,
-          flapRate: 11.5 + r() * 4.5,
-          gateRate: 0.85 + r() * 0.55,
-          scale: 1.32 + r() * 0.38,
-        }
-      }),
-    )
-
-    return { meadowClumps, edgeClumps, shrubs, rocksA, rocksB, stones, reeds, flowers, butterflies }
-  }, [])
+  // Reutiliza los arrays ya generados en el Web Worker (cero calculo en hilo principal)
+  const scatter = bundle?.workerData ?? null
 
   const meadowGrassRef = useRef<THREE.InstancedMesh>(null)
   const edgeGrassRef = useRef<THREE.InstancedMesh>(null)
@@ -1632,31 +1445,20 @@ function OrganicWildlifeWorld({ active }: { active: boolean }) {
   const dummy = useMemo(() => new THREE.Object3D(), [])
 
   useEffect(() => {
-    if (!realAssets) return
+    if (!realAssets || !scatter) return
     const col = new THREE.Color()
 
+    // Carga instantanea zero-copy de las matrices precomputadas en el Web Worker
     const mg = meadowGrassRef.current
     if (mg) {
-      scatter.meadowClumps.forEach((c, i) => {
-        dummy.position.set(c.x, 0, c.z)
-        dummy.rotation.set(0, c.yaw, 0)
-        dummy.scale.set(c.s, c.sy, c.s)
-        dummy.updateMatrix()
-        mg.setMatrixAt(i, dummy.matrix)
-      })
+      ;(mg.instanceMatrix.array as Float32Array).set(scatter.meadowMatrices)
       mg.instanceMatrix.needsUpdate = true
       mg.computeBoundingSphere()
     }
 
     const eg = edgeGrassRef.current
     if (eg) {
-      scatter.edgeClumps.forEach((c, i) => {
-        dummy.position.set(c.x, 0, c.z)
-        dummy.rotation.set(0, c.yaw, 0)
-        dummy.scale.set(c.s, c.sy, c.s)
-        dummy.updateMatrix()
-        eg.setMatrixAt(i, dummy.matrix)
-      })
+      ;(eg.instanceMatrix.array as Float32Array).set(scatter.edgeMatrices)
       eg.instanceMatrix.needsUpdate = true
       eg.computeBoundingSphere()
     }
@@ -1752,7 +1554,7 @@ function OrganicWildlifeWorld({ active }: { active: boolean }) {
   }, [realAssets, scatter, dummy])
 
   useFrame((state) => {
-    if (!active || !realAssets) return
+    if (!active || !realAssets || !scatter) return
     const t = state.clock.elapsedTime
 
     realAssets.meadowGrass.uTime.value = t
@@ -1808,7 +1610,7 @@ function OrganicWildlifeWorld({ active }: { active: boolean }) {
     }
   })
 
-  if (!realAssets) return null
+  if (!realAssets || !scatter) return null
 
   const pondGroupY = POND_WATER_Y - GLB_POND_WATER_Y * POND_ANCHOR_SCALE
 
@@ -1817,16 +1619,16 @@ function OrganicWildlifeWorld({ active }: { active: boolean }) {
       {/* Suelo autentico 260x220 con texturas GroundDetail/GroundNormal y paleta exacta de Terrain_Wildlife_Living.glb */}
       <mesh geometry={realAssets.groundGeo} material={realAssets.groundMat} receiveShadow />
 
-      {/* Cesped fino sedoso autentico (100% ESTATICO mundial, cero circulo de revelado) */}
+      {/* Cesped fino denso en mechones agrupados (fiel a IMG_9532), 100% ESTATICO mundial */}
       <instancedMesh
         ref={meadowGrassRef}
-        args={[realAssets.meadowGrassGeo, realAssets.meadowGrass.mat, scatter.meadowClumps.length]}
+        args={[realAssets.meadowGrassGeo, realAssets.meadowGrass.mat, scatter.meadowCount]}
         receiveShadow
         frustumCulled={false}
       />
       <instancedMesh
         ref={edgeGrassRef}
-        args={[realAssets.edgeGrassGeo, realAssets.edgeGrass.mat, scatter.edgeClumps.length]}
+        args={[realAssets.edgeGrassGeo, realAssets.edgeGrass.mat, scatter.edgeCount]}
         receiveShadow
         frustumCulled={false}
       />

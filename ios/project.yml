@@ -19,17 +19,24 @@ targets:
           - web
           - web/**
           - Info.plist
+          - LWbox.entitlements
       - path: App/web
         type: folder
         buildPhase: resources
     info:
       path: App/Info.plist
+    entitlements:
+      path: App/LWbox.entitlements
+      properties:
+        com.apple.developer.kernel.increased-memory-limit: true
+        com.apple.developer.kernel.extended-virtual-addressing: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.balisman66.lwbox
         PRODUCT_NAME: LWbox
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_FILE: App/Info.plist
+        CODE_SIGN_ENTITLEMENTS: App/LWbox.entitlements
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGNING_ALLOWED: NO
         CODE_SIGNING_REQUIRED: NO

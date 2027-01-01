@@ -1,13 +1,14 @@
 'use client'
 
 import { Canvas, useLoader } from '@react-three/fiber'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { startTransition, useCallback, useEffect, useRef, useState } from 'react'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { GameEngine } from '@/lib/game/engine'
 import { runLuaWorld } from '@/lib/lua/runtime'
 import { createTextureBundle, type TextureBundle } from '@/lib/game/textures'
 import { loadAppleAsset, type AppleAsset } from '@/lib/game/apple'
 import { playSfx, unlockAudio } from '@/lib/game/sfx'
+import { clearRegenerableCachesOnLaunch } from '@/lib/game/cacheCleanup'
 import { characterById, type CharacterId } from '@/lib/game/characters'
 import {
   getShopItem,
@@ -238,6 +239,7 @@ export default function GameClient() {
   const syncInFlightRef = useRef(false)
 
   useEffect(() => {
+    clearRegenerableCachesOnLaunch()
     unlockAudio()
     const blockSelect = (e: Event) => {
       const target = e.target as HTMLElement | null
@@ -983,7 +985,11 @@ export default function GameClient() {
     }
     const unsubWorld = subscribeWorldSettings(
       (settings) => {
-        setWorldSettings(settings)
+        startTransition(() => {
+          setWorldSettings((prev) =>
+            prev.terrain === settings.terrain && prev.trees === settings.trees ? prev : settings,
+          )
+        })
       },
       () => {},
     )
@@ -1006,8 +1012,12 @@ export default function GameClient() {
         const weatherMode = parseWeatherCommandAlert(newest.message)
         if (weatherMode) {
           if (newest.isAdmin) {
-            weatherRef.current = weatherMode
-            setWeather(weatherMode)
+            if (weatherRef.current !== weatherMode) {
+              weatherRef.current = weatherMode
+              startTransition(() => {
+                setWeather(weatherMode)
+              })
+            }
             const labelMap: Record<WeatherMode, string> = {
               day: 'Clima: Día (normal)',
               rain: 'Clima: Lluvia',
@@ -1750,8 +1760,14 @@ export default function GameClient() {
       const u = userRef.current
       if (!u || !isAdminUser(u)) return
       setAdminBusy(true)
-      // Aplica al instante para vista previa inmediata del admin y persiste en Firestore para todos
-      setWorldSettings((prev) => ({ ...prev, terrain: next.terrain, trees: next.trees }))
+      // Aplica con startTransition sin bloquear controles ni render, y persiste en Firestore para todos
+      startTransition(() => {
+        setWorldSettings((prev) =>
+          prev.terrain === next.terrain && prev.trees === next.trees
+            ? prev
+            : { ...prev, terrain: next.terrain, trees: next.trees },
+        )
+      })
       try {
         await adminSaveWorldSettings(u, next)
         playSfx('win')
@@ -1898,7 +1914,9 @@ export default function GameClient() {
         const requested = cmd.slice(1) as WeatherMode
         const next: WeatherMode = requested === 'day' ? 'day' : weatherRef.current === requested ? 'day' : requested
         weatherRef.current = next
-        setWeather(next)
+        startTransition(() => {
+          setWeather(next)
+        })
         const labelMap: Record<WeatherMode, string> = {
           day: 'Clima: Día (normal)',
           rain: 'Clima: Lluvia',

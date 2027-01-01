@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { loadCachedTexture } from '@/lib/game/glbCache'
 import { getTreeSites, type TreeSite } from './Trees'
+import { yieldToFrame } from '@/lib/game/cacheCleanup'
 
 const BARK_DIFFUSE_URL = '/roblox/textures/sakura-barkcolor.png'
 const BARK_NORMAL_URL = '/roblox/textures/sakura-barknormal.png'
@@ -458,8 +459,20 @@ function buildSakuraArchetype(type: 0 | 1 | 2 | 3): SakuraArchetype {
   }
 }
 
+interface SakuraBuiltAssets {
+  barkMat: THREE.MeshStandardMaterial
+  blossomTex: THREE.CanvasTexture[]
+  blossomMats: THREE.MeshStandardMaterial[]
+  archetypes: SakuraArchetype[]
+  instances: PrecomputedTreeInstance[][]
+  shadowTex: THREE.CanvasTexture
+  shadowGeo: THREE.PlaneGeometry
+  shadowMat: THREE.MeshBasicMaterial
+}
+
 export function RealSakuraForest({ active = true }: { active?: boolean }) {
   const [barkTextures, setBarkTextures] = useState<[THREE.Texture, THREE.Texture] | null>(null)
+  const [assets, setAssets] = useState<SakuraBuiltAssets | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -473,99 +486,129 @@ export function RealSakuraForest({ active = true }: { active?: boolean }) {
     }
   }, [])
 
-  const assets = useMemo(() => {
-    if (!barkTextures) return null
-    const [barkDiff, barkNorm] = barkTextures
+  // Ensamblado incremental UNA sola vez cediendo control entre frames para no trabar el juego
+  useEffect(() => {
+    if (!barkTextures || assets) return
+    let cancelled = false
 
-    const bd = barkDiff.clone()
-    bd.colorSpace = THREE.SRGBColorSpace
-    bd.wrapS = THREE.RepeatWrapping
-    bd.wrapT = THREE.RepeatWrapping
-    bd.repeat.set(1.2, 2.4)
-    bd.needsUpdate = true
+    const buildAsync = async () => {
+      const [barkDiff, barkNorm] = barkTextures
 
-    const bn = barkNorm.clone()
-    bn.wrapS = THREE.RepeatWrapping
-    bn.wrapT = THREE.RepeatWrapping
-    bn.repeat.set(1.2, 2.4)
-    bn.needsUpdate = true
+      const bd = barkDiff.clone()
+      bd.colorSpace = THREE.SRGBColorSpace
+      bd.wrapS = THREE.RepeatWrapping
+      bd.wrapT = THREE.RepeatWrapping
+      bd.repeat.set(1.2, 2.4)
+      bd.needsUpdate = true
 
-    const barkMat = new THREE.MeshStandardMaterial({
-      map: bd,
-      normalMap: bn,
-      normalScale: new THREE.Vector2(1.1, 1.1),
-      color: '#b89490',
-      roughness: 0.9,
-      metalness: 0,
-      envMapIntensity: 0.4,
-    })
+      const bn = barkNorm.clone()
+      bn.colorSpace = THREE.NoColorSpace
+      bn.wrapS = THREE.RepeatWrapping
+      bn.wrapT = THREE.RepeatWrapping
+      bn.repeat.set(1.2, 2.4)
+      bn.needsUpdate = true
 
-    const blossomTex = [
-      createBlossomSprayTexture(0),
-      createBlossomSprayTexture(1),
-      createBlossomSprayTexture(2),
-    ]
+      const barkMat = new THREE.MeshStandardMaterial({
+        map: bd,
+        normalMap: bn,
+        normalScale: new THREE.Vector2(1.1, 1.1),
+        color: '#b89490',
+        roughness: 0.9,
+        metalness: 0,
+        envMapIntensity: 0.4,
+      })
 
-    const blossomMats = blossomTex.map(
-      (tex) =>
-        new THREE.MeshStandardMaterial({
-          map: tex,
-          alphaTest: 0.3,
-          side: THREE.DoubleSide,
-          roughness: 0.72,
-          metalness: 0,
-          envMapIntensity: 0.55,
-        }),
-    )
+      await yieldToFrame()
+      if (cancelled) { bd.dispose(); bn.dispose(); barkMat.dispose(); return }
+      const blossomTex0 = createBlossomSprayTexture(0)
+      await yieldToFrame()
+      if (cancelled) { bd.dispose(); bn.dispose(); barkMat.dispose(); blossomTex0.dispose(); return }
+      const blossomTex1 = createBlossomSprayTexture(1)
+      await yieldToFrame()
+      if (cancelled) { bd.dispose(); bn.dispose(); barkMat.dispose(); blossomTex0.dispose(); blossomTex1.dispose(); return }
+      const blossomTex2 = createBlossomSprayTexture(2)
 
-    const archetypes = [
-      buildSakuraArchetype(0),
-      buildSakuraArchetype(1),
-      buildSakuraArchetype(2),
-      buildSakuraArchetype(3),
-    ]
+      const blossomTex = [blossomTex0, blossomTex1, blossomTex2]
+      const blossomMats = blossomTex.map(
+        (tex) =>
+          new THREE.MeshStandardMaterial({
+            map: tex,
+            alphaTest: 0.3,
+            side: THREE.DoubleSide,
+            roughness: 0.72,
+            metalness: 0,
+            envMapIntensity: 0.55,
+          }),
+      )
 
-    const sites = getTreeSites().filter(
-      (s) => s.y > 0 || Math.hypot(s.x - HERO_SAKURA_CLEAR_X, s.z - HERO_SAKURA_CLEAR_Z) > HERO_SAKURA_CLEAR_R,
-    )
-    const buckets: TreeSite[][] = [[], [], [], []]
-    sites.forEach((site, i) => {
-      const r = rng(site.seed)
-      const bucket = site.isIsland ? (r() > 0.42 ? 3 : r() > 0.5 ? 1 : 0) : i % 4
-      buckets[bucket].push(site)
-    })
-
-    // Precalcular todas las transformaciones una sola vez (CERO rng() dentro de useFrame)
-    const instances: PrecomputedTreeInstance[][] = buckets.map((list) =>
-      list.map((site) => {
-        const r = rng(site.seed + 17)
-        return {
-          x: site.x,
-          y: site.y,
-          z: site.z,
-          scale: site.isIsland ? 0.85 + r() * 0.38 : 0.92 + r() * 0.52,
-          tiltX: (r() - 0.5) * 0.05,
-          yaw: r() * Math.PI * 2,
-          tiltZ: (r() - 0.5) * 0.05,
-          phase: site.seed * 0.01,
+      const archetypes: SakuraArchetype[] = []
+      for (const t of [0, 1, 2, 3] as const) {
+        await yieldToFrame()
+        if (cancelled) {
+          bd.dispose(); bn.dispose(); barkMat.dispose()
+          blossomTex.forEach((tx) => tx.dispose())
+          blossomMats.forEach((m) => m.dispose())
+          archetypes.forEach((a) => { a.barkGeo.dispose(); a.blossomGeo.dispose() })
+          return
         }
-      }),
-    )
+        archetypes.push(buildSakuraArchetype(t))
+      }
 
-    const shadowTex = createCanopyShadowTexture()
-    const shadowGeo = new THREE.PlaneGeometry(1, 1)
-    shadowGeo.rotateX(-Math.PI / 2)
-    const shadowMat = new THREE.MeshBasicMaterial({
-      map: shadowTex,
-      transparent: true,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    })
+      const sites = getTreeSites().filter(
+        (s) => s.y > 0 || Math.hypot(s.x - HERO_SAKURA_CLEAR_X, s.z - HERO_SAKURA_CLEAR_Z) > HERO_SAKURA_CLEAR_R,
+      )
+      const buckets: TreeSite[][] = [[], [], [], []]
+      sites.forEach((site, i) => {
+        const r = rng(site.seed)
+        const bucket = site.isIsland ? (r() > 0.42 ? 3 : r() > 0.5 ? 1 : 0) : i % 4
+        buckets[bucket].push(site)
+      })
 
-    return { barkMat, blossomTex, blossomMats, archetypes, instances, shadowTex, shadowGeo, shadowMat }
-  }, [barkTextures])
+      const instances: PrecomputedTreeInstance[][] = buckets.map((list) =>
+        list.map((site) => {
+          const r = rng(site.seed + 17)
+          return {
+            x: site.x,
+            y: site.y,
+            z: site.z,
+            scale: site.isIsland ? 0.85 + r() * 0.38 : 0.92 + r() * 0.52,
+            tiltX: (r() - 0.5) * 0.05,
+            yaw: r() * Math.PI * 2,
+            tiltZ: (r() - 0.5) * 0.05,
+            phase: site.seed * 0.01,
+          }
+        }),
+      )
+
+      const shadowTex = createCanopyShadowTexture()
+      const shadowGeo = new THREE.PlaneGeometry(1, 1)
+      shadowGeo.rotateX(-Math.PI / 2)
+      const shadowMat = new THREE.MeshBasicMaterial({
+        map: shadowTex,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      })
+
+      if (cancelled) {
+        bd.dispose(); bn.dispose(); barkMat.dispose()
+        blossomTex.forEach((tx) => tx.dispose())
+        blossomMats.forEach((m) => m.dispose())
+        archetypes.forEach((a) => { a.barkGeo.dispose(); a.blossomGeo.dispose() })
+        shadowTex.dispose(); shadowGeo.dispose(); shadowMat.dispose()
+        return
+      }
+
+      setAssets({ barkMat, blossomTex, blossomMats, archetypes, instances, shadowTex, shadowGeo, shadowMat })
+    }
+
+    void buildAsync()
+    return () => {
+      cancelled = true
+    }
+  }, [barkTextures, assets])
 
   const barkRefs = useRef<(THREE.InstancedMesh | null)[]>([])
   const blossomRefs = useRef<(THREE.InstancedMesh | null)[]>([])
