@@ -142,6 +142,8 @@ export class GameEngine {
   activeAnim: AnimId | null = null
   animTime = 0
   animNonce = 0
+  sitting = false
+  sitAnchor = { x: 0, y: 0, z: 0, facing: 0 }
   private boostMult = 1
   private boostUntil = 0
 
@@ -217,6 +219,7 @@ export class GameEngine {
   rescueToRespawn() {
     this.detached = false
     this.detachTimer = 0
+    this.sitting = false
     this.pos = { x: this.respawn.x, y: this.respawn.y + PLAYER_HALF.y + 0.06, z: this.respawn.z }
     this.vel = { x: 0, y: 0, z: 0 }
     this.grounded = false
@@ -244,6 +247,7 @@ export class GameEngine {
     this.detachTimer = 0
     this.activeAnim = null
     this.animTime = 0
+    this.sitting = false
     this.boostMult = 1
     this.boostUntil = 0
     this.respawn = { x: this.world.spawn.x, y: this.world.spawn.y, z: this.world.spawn.z }
@@ -280,6 +284,7 @@ export class GameEngine {
   breakApart() {
     if (!this.started || this.won || this.detached) return
     this.activeAnim = null
+    this.sitting = false
     this.detached = true
     this.detachNonce += 1
     this.detachTimer = this.detachDuration
@@ -290,6 +295,7 @@ export class GameEngine {
   }
 
   playAnim(id: AnimId) {
+    this.sitting = false
     this.activeAnim = id
     this.animTime = 0
     this.animNonce += 1
@@ -299,6 +305,41 @@ export class GameEngine {
   stopAnim() {
     this.activeAnim = null
     this.animTime = 0
+  }
+
+  sitOn(x: number, y: number, z: number, facing: number) {
+    if (!this.started || this.won || this.detached) return
+    this.flying = false
+    this.activeAnim = null
+    this.animTime = 0
+    this.sitting = true
+    this.sitAnchor = { x, y, z, facing }
+    this.pos.x = x
+    this.pos.y = y
+    this.pos.z = z
+    this.vel.x = 0
+    this.vel.y = 0
+    this.vel.z = 0
+    this.grounded = true
+    this.groundPart = null
+    this.facing = facing
+    this.targetFacing = facing
+    this.events.onSfx?.('emote')
+  }
+
+  standUp() {
+    if (!this.sitting) return
+    this.sitting = false
+    this.animTime = 0
+    // Paso suave al frente del banco para no quedar dentro de la madera
+    this.pos.x = this.sitAnchor.x + Math.sin(this.sitAnchor.facing) * 2.15
+    this.pos.z = this.sitAnchor.z + Math.cos(this.sitAnchor.facing) * 2.15
+    this.pos.y = PLAYER_HALF.y + 0.08
+    this.vel.x = 0
+    this.vel.y = 0
+    this.vel.z = 0
+    this.grounded = true
+    this.groundPart = null
   }
 
   makeLuaPlayer(): LuaPlayerHandle {
@@ -359,6 +400,7 @@ export class GameEngine {
     this.detachTimer = 0
     this.activeAnim = null
     this.animTime = 0
+    this.sitting = false
     this.pos = { x: this.respawn.x, y: this.respawn.y + PLAYER_HALF.y + 0.06, z: this.respawn.z }
     this.vel = { x: 0, y: 0, z: 0 }
     this.grounded = false
@@ -435,6 +477,25 @@ export class GameEngine {
     const cosY = Math.cos(this.yaw)
     const moveX = -sinY * iz + cosY * ix
     const moveZ = -cosY * iz - sinY * ix
+    if (this.sitting) {
+      if (mag > 0.18 || this.input.jump || this.input.flyDown) {
+        this.standUp()
+      } else {
+        this.pos.x = this.sitAnchor.x
+        this.pos.y = this.sitAnchor.y
+        this.pos.z = this.sitAnchor.z
+        this.vel.x = 0
+        this.vel.y = 0
+        this.vel.z = 0
+        this.grounded = true
+        this.groundPart = null
+        this.facing = this.sitAnchor.facing
+        this.targetFacing = this.sitAnchor.facing
+        this.animTime += dt
+        this.world?.tick(dt)
+        return
+      }
+    }
     this.vel.x = moveX * speed
     this.vel.z = moveZ * speed
     if (mag > 0.05) this.targetFacing = Math.atan2(moveX, moveZ)

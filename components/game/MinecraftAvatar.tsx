@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useLoader } from '@react-three/fiber'
 import * as THREE from 'three'
 import { PLAYER_HALF, WALK_SPEED, type GameEngine } from '@/lib/game/engine'
-import { evaluateAnimationPose } from '@/lib/game/animations'
+import { evaluateAnimationPose, evaluateSitPose } from '@/lib/game/animations'
 import type { EquippedGear } from '@/lib/shop/catalog'
 import { BackpackGear, HeadGear, HeldWeapon, NecklaceGear, WingsGear } from './AvatarGear'
 import { useClassicBreak, type BreakPiece, type BuiltBreak } from './ClassicBreak'
@@ -359,8 +359,10 @@ export function MinecraftAvatar({
     let rigLean = 0
     let rigSway = 0
     let rigTwist = 0
-    if (engine.activeAnim) {
-      const pose = evaluateAnimationPose(engine.activeAnim, engine.animTime)
+    if (engine.sitting || engine.activeAnim) {
+      const pose = engine.sitting
+        ? evaluateSitPose(engine.animTime)
+        : evaluateAnimationPose(engine.activeAnim!, engine.animTime)
       armRx = pose.armRx
       armLx = pose.armLx
       armRz = pose.armRz

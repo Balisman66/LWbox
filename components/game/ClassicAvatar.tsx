@@ -5,7 +5,7 @@ import { useFrame, useLoader } from '@react-three/fiber'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { PLAYER_HALF, WALK_SPEED, type GameEngine } from '@/lib/game/engine'
-import { evaluateAnimationPose } from '@/lib/game/animations'
+import { evaluateAnimationPose, evaluateSitPose } from '@/lib/game/animations'
 import type { EquippedGear } from '@/lib/shop/catalog'
 import { BackpackGear, HeadGear, HeldWeapon, NecklaceGear, WingsGear } from './AvatarGear'
 import { useClassicBreak, type BreakPiece, type BuiltBreak } from './ClassicBreak'
@@ -241,8 +241,10 @@ function GirlAvatar({ engine, equipped }: { engine: GameEngine; equipped: Equipp
       tHeadX = 0.08
     }
 
-    if (engine.activeAnim) {
-      const pose = evaluateAnimationPose(engine.activeAnim, engine.animTime)
+    if (engine.sitting || engine.activeAnim) {
+      const pose = engine.sitting
+        ? evaluateSitPose(engine.animTime)
+        : evaluateAnimationPose(engine.activeAnim!, engine.animTime)
       tLegL = pose.hipL
       tLegR = pose.hipR
       tArmLx = pose.armLx
@@ -444,8 +446,10 @@ function BoyAvatar({ engine, equipped }: { engine: GameEngine; equipped: Equippe
 
     const sq = Math.min(0.18, S.dip * 0.25)
     r.scale.set(1 + sq * 0.55, 1 - sq, 1 + sq * 0.55)
-    if (engine.activeAnim && !broken) {
-      const pose = evaluateAnimationPose(engine.activeAnim, engine.animTime)
+    if ((engine.sitting || engine.activeAnim) && !broken) {
+      const pose = engine.sitting
+        ? evaluateSitPose(engine.animTime)
+        : evaluateAnimationPose(engine.activeAnim!, engine.animTime)
       r.position.y = pose.bob
       r.rotation.order = 'YXZ'
       r.rotation.set(pose.lean, pose.twist, pose.sway)

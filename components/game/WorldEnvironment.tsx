@@ -11,6 +11,7 @@ import type { TerrainTheme, TreesTheme } from '@/lib/firebase/worldSettings'
 import { CLASSIC_HOUSES } from './ClassicScenery'
 import { getTreeSites } from './Trees'
 import { HERO_SAKURA_CLEAR_X, HERO_SAKURA_CLEAR_Z, RealSakuraForest } from './RealSakuraForest'
+import { SAKURA_BENCH_CLEAR_R, SAKURA_BENCH_POS, SakuraBench } from './SakuraBench'
 
 const SAKURA_GLB_URL = '/roblox/models/sakura-mistico.glb'
 const TERRAIN_GLB_URL = '/roblox/models/terrain-wildlife-living.glb'
@@ -20,18 +21,23 @@ const TERRAIN_NORMAL_URL = '/roblox/textures/terrain-groundnormal.png'
 // Posicion del 1 arbol Sakura autentico despejado de farolas en (-11, 2), (11, 2), (-11, 18), (11, 18)
 const HERO_SAKURA_POS: [number, number, number] = [HERO_SAKURA_CLEAR_X, 0.16, HERO_SAKURA_CLEAR_Z]
 
-// Ubicacion del estanque vivo real extraido de Terrain_Wildlife_Living.glb (sin el disco circular)
-const POND_ANCHOR_X = -30
-const POND_ANCHOR_Z = -14
-const POND_ANCHOR_SCALE = 1.35
-const POND_ANCHOR_ROT_Y = 0.35
+// Centro mundial EXACTO del estanque vivo (despejado de todos los arboles, incluida la posicion (-36, -6))
+// Sin rotacion de grupo para garantizar alineacion matematica perfecta entre poza, orilla, agua y nenufares.
+const POND_WORLD_X = -25.5
+const POND_WORLD_Z = -14.5
+const POND_ANCHOR_SCALE = 1.42
+const POND_WATER_Y = -0.11
+const POND_BED_Y = -0.78
 
 // Centro y semiejes locales del agua dentro de Terrain_Wildlife_Living.glb
 const GLB_POND_LOCAL_X = -4.8
 const GLB_POND_LOCAL_Z = 3.6
-const GLB_POND_RX = 2.65
-const GLB_POND_RZ = 2.15
+const GLB_POND_RX = 2.55
+const GLB_POND_RZ = 2.02
 const GLB_POND_WATER_Y = -0.477
+
+const POND_ANCHOR_X = POND_WORLD_X - GLB_POND_LOCAL_X * POND_ANCHOR_SCALE
+const POND_ANCHOR_Z = POND_WORLD_Z - GLB_POND_LOCAL_Z * POND_ANCHOR_SCALE
 
 // Dimensiones exactas de la baseplate 260x220 centrada en (0, 0, 66)
 const GROUND_W = 260
@@ -41,18 +47,16 @@ const GROUND_MIN_Z = -44
 const GROUND_CENTER_Z = 66
 const GROUND_BASE_Y = 0.01
 
-// Densidad optimizada para aspecto identico a Terrain_Wildlife_Living.glb con alto FPS en movil/iOS
-const INNER_GRASS_TILE = 38
-const INNER_GRASS_GRID = 38 // 1,444 manojos x 16 briznas = 23,104 briznas finas alrededor del jugador
-const MID_GRASS_TILE = 90
-const MID_GRASS_GRID = 34 // 1,156 manojos x 10 briznas = 11,560 briznas de transicion media
-const FAR_GRASS_COUNT = 960 // 960 manojos x 6 briznas repartidos estaticamente por todo el mapa 260x220
+// Cesped 100% ESTATICO en coordenadas mundiales fijas (ZERO circulo siguiendo al jugador)
+const STATIC_GRASS_CELL = 3.85
+const EDGE_GRASS_TARGET = 760
 
-const REAL_SHRUB_COUNT = 72
-const REAL_ROCK_COUNT = 88
-const REAL_REED_COUNT = 28
-const FLOWER_COUNT = 260
-const BUTTERFLY_COUNT = 24
+const REAL_SHRUB_COUNT = 78
+const REAL_ROCK_COUNT = 92
+const REAL_REED_COUNT = 30
+const FLOWER_COUNT = 280
+const BUTTERFLY_SPECIES_COUNT = 6
+const BUTTERFLIES_PER_SPECIES = 4 // 24 mariposas detalladas repartidas en las 6 especies reales del GLB
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t
@@ -123,22 +127,23 @@ function distToSegment(px: number, pz: number, ax: number, az: number, bx: numbe
 }
 
 const PATH_SEGS: [number, number, number, number, number][] = [
-  [0, 10, 0, -4, 4.2],
-  [0, 10, -26, 24, 3.4],
-  [0, 10, 27, 10, 3.5],
-  [0, 10, -28, -10, 3.4],
-  [0, 10, 24, 52, 3.5],
-  [24, 52, 84, 32, 3.1],
-  [24, 52, 18, 146, 3.2],
-  [-26, 24, -92, 72, 3.1],
-  [-92, 72, -66, 140, 3.1],
-  [18, 146, 92, 120, 3.1],
+  [0, 10, 0, -4, 4.1],
+  [0, 10, -26, 24, 3.3],
+  [0, 10, 27, 10, 3.4],
+  [0, 10, -20.5, -7.2, 3.2], // sendero directo hacia la orilla del estanque
+  [0, 10, 24, 52, 3.4],
+  [24, 52, 84, 32, 3.0],
+  [24, 52, 18, 146, 3.1],
+  [-26, 24, -92, 72, 3.0],
+  [-92, 72, -66, 140, 3.0],
+  [18, 146, 92, 120, 3.0],
 ]
 
 function getPathWeight(x: number, z: number): number {
-  const wobble = (noise2(x * 0.085, z * 0.085) - 0.5) * 4.2
-  const px = x + wobble * 0.45
-  const pz = z - wobble * 0.45
+  const wobbleA = (noise2(x * 0.085, z * 0.085) - 0.5) * 3.8
+  const wobbleB = (noise2(x * 0.21 + 19, z * 0.21 + 7) - 0.5) * 1.15
+  const px = x + (wobbleA + wobbleB) * 0.45
+  const pz = z - (wobbleA - wobbleB) * 0.42
   let best = 0
   for (let i = 0; i < PATH_SEGS.length; i++) {
     const [ax, az, bx, bz, w] = PATH_SEGS[i]
@@ -150,32 +155,255 @@ function getPathWeight(x: number, z: number): number {
 }
 
 function getPondLocalDist(wx: number, wz: number): number {
-  const dx = (wx - POND_ANCHOR_X) / POND_ANCHOR_SCALE
-  const dz = (wz - POND_ANCHOR_Z) / POND_ANCHOR_SCALE
-  const cos = Math.cos(-POND_ANCHOR_ROT_Y)
-  const sin = Math.sin(-POND_ANCHOR_ROT_Y)
-  const lx = dx * cos - dz * sin
-  const lz = dx * sin + dz * cos
-  const nx = (lx - GLB_POND_LOCAL_X) / GLB_POND_RX
-  const nz = (lz - GLB_POND_LOCAL_Z) / GLB_POND_RZ
-  return Math.hypot(nx, nz)
-}
-
-function getPondWorldCenter(): [number, number] {
-  const cos = Math.cos(POND_ANCHOR_ROT_Y)
-  const sin = Math.sin(POND_ANCHOR_ROT_Y)
-  const wx = POND_ANCHOR_X + (GLB_POND_LOCAL_X * cos - GLB_POND_LOCAL_Z * sin) * POND_ANCHOR_SCALE
-  const wz = POND_ANCHOR_Z + (GLB_POND_LOCAL_X * sin + GLB_POND_LOCAL_Z * cos) * POND_ANCHOR_SCALE
-  return [wx, wz]
+  const dx = (wx - POND_WORLD_X) / POND_ANCHOR_SCALE
+  const dz = (wz - POND_WORLD_Z) / POND_ANCHOR_SCALE
+  return Math.hypot(dx / GLB_POND_RX, dz / GLB_POND_RZ)
 }
 
 function getMeadowHeight(wx: number, wz: number): number {
   const pd = getPondLocalDist(wx, wz)
-  if (pd >= 1.55) return GROUND_BASE_Y
-  if (pd <= 0.72) return -0.78
-  const t = (pd - 0.72) / (1.55 - 0.72)
+  if (pd >= 1.06) return GROUND_BASE_Y
+  if (pd <= 0.80) return POND_BED_Y
+  const t = (pd - 0.80) / (1.06 - 0.80)
   const s = t * t * (3 - 2 * t)
-  return -0.78 + s * (GROUND_BASE_Y + 0.78)
+  return POND_BED_Y + s * (GROUND_BASE_Y - POND_BED_Y)
+}
+
+function linearToSrgbByte(v: number): number {
+  const c = clamp01(v)
+  const s = c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055
+  return Math.round(clamp01(s) * 255)
+}
+
+// Mapa macro 1024x1024 (SRGB) con caminos de tierra de alto detalle fieles a las capturas reales:
+// centro apisonado marron-topo, bordes arenosos palidos, guijarros, borde musgoso, orilla del estanque y AO bajo estructuras.
+function createDetailedGroundAlbedoTexture(): THREE.CanvasTexture {
+  const W = 1024
+  const H = 1024
+  const canvas = document.createElement('canvas')
+  canvas.width = W
+  canvas.height = H
+  const ctx = canvas.getContext('2d') as CanvasRenderingContext2D
+  const img = ctx.createImageData(W, H)
+  const data = img.data
+
+  const treeSites = getTreeSites().filter((s) => s.y === 0)
+
+  for (let iz = 0; iz < H; iz++) {
+    const wz = GROUND_MIN_Z + ((iz + 0.5) / H) * GROUND_D
+    for (let ix = 0; ix < W; ix++) {
+      const wx = GROUND_MIN_X + ((ix + 0.5) / W) * GROUND_W
+      const idx = (iz * W + ix) * 4
+
+      const moisture = fbm2(wx * 0.065 + 31, wz * 0.065 + 17)
+      const fine = noise2(wx * 0.55 + 11, wz * 0.55 + 3)
+      const grit = hash2(ix * 3 + 7, iz * 3 + 13)
+
+      // Pradera base sage-oliva (igual que la imagen de referencia IMG_9535)
+      let r = lerp(0.45, 0.25, moisture) + (fine - 0.5) * 0.055 + (grit - 0.5) * 0.022
+      let g = lerp(0.49, 0.42, moisture) + (fine - 0.5) * 0.052 + (grit - 0.5) * 0.020
+      let b = lerp(0.24, 0.17, moisture) + (fine - 0.5) * 0.032 + (grit - 0.5) * 0.014
+
+      // Sombra suave organica bajo arboles
+      for (let t = 0; t < treeSites.length; t++) {
+        const dx = Math.abs(wx - treeSites[t].x)
+        const dz = Math.abs(wz - treeSites[t].z)
+        if (dx < 5.5 && dz < 5.5) {
+          const d = Math.hypot(dx, dz)
+          if (d < 5.5) {
+            const shade = (1 - d / 5.5) * 0.26
+            r = lerp(r, 0.17, shade)
+            g = lerp(g, 0.24, shade)
+            b = lerp(b, 0.11, shade)
+          }
+        }
+      }
+
+      // Sombra suave bajo el Sakura original y el banco de madera
+      const heroD = Math.hypot(wx - HERO_SAKURA_POS[0], wz - HERO_SAKURA_POS[2])
+      if (heroD < 8.5) {
+        const shade = (1 - heroD / 8.5) * 0.24
+        r = lerp(r, 0.19, shade)
+        g = lerp(g, 0.25, shade)
+        b = lerp(b, 0.13, shade)
+      }
+
+      // AO sutil bajo casas clasicas
+      for (let h = 0; h < CLASSIC_HOUSES.length; h++) {
+        const [hx, , hz] = CLASSIC_HOUSES[h].position
+        const hd = Math.max(Math.abs(wx - hx) - 9.8, Math.abs(wz - hz) - 9.8)
+        if (hd < 3.0) {
+          const ao = sstep(3.0, 0.0, hd) * 0.30
+          r *= 1 - ao
+          g *= 1 - ao
+          b *= 1 - ao
+        }
+      }
+
+      // Senderos de tierra de alto detalle (borde musgoso -> arenoso palido -> topo -> surco central oscuro)
+      const pw = getPathWeight(wx, wz)
+      if (pw > 0.04) {
+        const edgeBreak = (noise2(wx * 0.85, wz * 0.85) - 0.5) * 0.16
+        const p = clamp01(pw + edgeBreak * (1 - pw * 0.5))
+
+        // Borde musgoso ligeramente mas calido donde empieza la tierra
+        const moss = sstep(0.06, 0.24, p) * (1 - sstep(0.28, 0.52, p))
+        r = lerp(r, 0.36, moss * 0.55)
+        g = lerp(g, 0.38, moss * 0.55)
+        b = lerp(b, 0.20, moss * 0.55)
+
+        // Capa exterior arenosa / tierra seca desgastada
+        const sandy = sstep(0.16, 0.42, p)
+        const sp = grit > 0.965 ? 0.09 : grit < 0.04 ? -0.07 : (grit - 0.5) * 0.04
+        const dirtNoise = (fbm2(wx * 0.95 + 5, wz * 0.95 + 19) - 0.5) * 0.10
+        let dr = 0.58 + dirtNoise + sp
+        let dg = 0.49 + dirtNoise * 0.85 + sp
+        let db = 0.35 + dirtNoise * 0.65 + sp
+
+        // Cuerpo principal marron-topo (fiel a IMG_9535)
+        const core = sstep(0.40, 0.72, p)
+        dr = lerp(dr, 0.42 + dirtNoise * 0.9 + sp, core)
+        dg = lerp(dg, 0.32 + dirtNoise * 0.7 + sp, core)
+        db = lerp(db, 0.22 + dirtNoise * 0.5 + sp, core)
+
+        // Surco central mas pisado/oscuro
+        const rut = sstep(0.72, 0.96, p)
+        dr = lerp(dr, 0.30 + dirtNoise * 0.6 + sp * 0.7, rut)
+        dg = lerp(dg, 0.22 + dirtNoise * 0.5 + sp * 0.7, rut)
+        db = lerp(db, 0.15 + dirtNoise * 0.4 + sp * 0.7, rut)
+
+        r = lerp(r, dr, sandy * 0.97)
+        g = lerp(g, dg, sandy * 0.97)
+        b = lerp(b, db, sandy * 0.97)
+      }
+
+      // Orilla del estanque: arena seca -> barro humedo oscuro -> lecho de guijarros bajo el agua
+      const pd = getPondLocalDist(wx, wz)
+      if (pd < 1.24) {
+        const pebble = grit > 0.94 ? 0.07 : (noise2(wx * 2.2, wz * 2.2) - 0.5) * 0.05
+        const shore = sstep(1.24, 1.02, pd) * 0.92
+        r = lerp(r, 0.56 + pebble, shore)
+        g = lerp(g, 0.49 + pebble, shore)
+        b = lerp(b, 0.35 + pebble * 0.8, shore)
+
+        const wet = sstep(1.06, 0.96, pd)
+        r = lerp(r, 0.30 + pebble * 0.5, wet)
+        g = lerp(g, 0.26 + pebble * 0.5, wet)
+        b = lerp(b, 0.18 + pebble * 0.4, wet)
+
+        const bed = sstep(0.95, 0.78, pd)
+        r = lerp(r, 0.15 + pebble * 0.4, bed)
+        g = lerp(g, 0.24 + pebble * 0.5, bed)
+        b = lerp(b, 0.23 + pebble * 0.5, bed)
+      }
+
+      // Valores de color sRGB correctos para CanvasTexture
+      data[idx] = linearToSrgbByte(r * 0.55)
+      data[idx + 1] = linearToSrgbByte(g * 0.55)
+      data[idx + 2] = linearToSrgbByte(b * 0.55)
+      data[idx + 3] = 255
+    }
+  }
+
+  ctx.putImageData(img, 0, 0)
+
+  // Pinceladas finas de gravilla y pequeños guijarros sobre los senderos
+  const r = rng(49201)
+  for (let i = 0; i < 4200; i++) {
+    const seg = PATH_SEGS[Math.floor(r() * PATH_SEGS.length)]
+    const t = r()
+    const wx = lerp(seg[0], seg[2], t) + (r() - 0.5) * seg[4] * 1.45
+    const wz = lerp(seg[1], seg[3], t) + (r() - 0.5) * seg[4] * 1.45
+    if (getPondLocalDist(wx, wz) < 1.1) continue
+    const u = ((wx - GROUND_MIN_X) / GROUND_W) * W
+    const v = ((wz - GROUND_MIN_Z) / GROUND_D) * H
+    const sz = 0.8 + r() * 1.9
+    const light = r() < 0.55
+    ctx.fillStyle = light
+      ? `rgba(210, 198, 174, ${(0.28 + r() * 0.34).toFixed(2)})`
+      : `rgba(88, 70, 50, ${(0.24 + r() * 0.30).toFixed(2)})`
+    ctx.beginPath()
+    ctx.ellipse(u, v, sz, sz * (0.65 + r() * 0.45), r() * Math.PI, 0, Math.PI * 2)
+    ctx.fill()
+  }
+
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.flipY = false
+  tex.wrapS = THREE.ClampToEdgeWrapping
+  tex.wrapT = THREE.ClampToEdgeWrapping
+  tex.anisotropy = 4
+  tex.needsUpdate = true
+  return tex
+}
+
+// Textura fina de alas de mariposa (venacion delicada, borde aterciopelado oscuro y motitas perladas)
+// Se multiplica con los vertex colors autenticos de cada una de las 6 especies reales del GLB!
+function createButterflyWingDetailTexture(): THREE.CanvasTexture {
+  const S = 256
+  const canvas = document.createElement('canvas')
+  canvas.width = S
+  canvas.height = S
+  const ctx = canvas.getContext('2d') as CanvasRenderingContext2D
+
+  // Fondo blanco limpio para preservar 100% los gradientes vertexColors del GLB
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, S, S)
+
+  // Sutil brillo iridiscente interno desde el torax hacia la mitad del ala
+  const innerGlow = ctx.createRadialGradient(30, S * 0.5, 8, 30, S * 0.5, S * 0.85)
+  innerGlow.addColorStop(0, 'rgba(255, 248, 228, 1)')
+  innerGlow.addColorStop(0.55, 'rgba(255, 255, 255, 1)')
+  innerGlow.addColorStop(0.84, 'rgba(218, 208, 200, 1)')
+  innerGlow.addColorStop(1, 'rgba(92, 74, 68, 1)')
+  ctx.fillStyle = innerGlow
+  ctx.fillRect(0, 0, S, S)
+
+  // Nervaduras finas organicas radiales
+  ctx.strokeStyle = 'rgba(46, 34, 30, 0.58)'
+  ctx.lineCap = 'round'
+  const veins: [number, number, number, number, number, number, number][] = [
+    [16, 128, 90, 82, 232, 34, 3.2],
+    [16, 128, 108, 96, 244, 78, 2.5],
+    [16, 128, 114, 118, 246, 118, 2.2],
+    [16, 128, 112, 142, 238, 158, 2.2],
+    [16, 128, 96, 168, 224, 196, 2.6],
+    [16, 128, 76, 190, 196, 228, 2.2],
+  ]
+  for (const [x0, y0, cx, cy, x1, y1, lw] of veins) {
+    ctx.lineWidth = lw
+    ctx.beginPath()
+    ctx.moveTo(x0, y0)
+    ctx.quadraticCurveTo(cx, cy, x1, y1)
+    ctx.stroke()
+  }
+
+  // Pequeña celda discal sutil en el centro del ala
+  ctx.lineWidth = 2.0
+  ctx.strokeStyle = 'rgba(54, 40, 34, 0.42)'
+  ctx.beginPath()
+  ctx.ellipse(98, 122, 42, 24, -0.15, 0, Math.PI * 2)
+  ctx.stroke()
+
+  // Borde festoneado aterciopelado con lunares blancos/crema tipo monarca/morpho
+  ctx.fillStyle = 'rgba(32, 24, 22, 0.62)'
+  ctx.fillRect(S - 28, 0, 28, S)
+  ctx.fillStyle = 'rgba(255, 250, 238, 0.95)'
+  for (let i = 0; i < 8; i++) {
+    const py = 18 + i * 31
+    ctx.beginPath()
+    ctx.arc(S - 13, py, 5.2, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.beginPath()
+    ctx.arc(S - 25, py + 12, 3.0, 0, Math.PI * 2)
+    ctx.fill()
+  }
+
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.anisotropy = 4
+  tex.needsUpdate = true
+  return tex
 }
 
 // Textura de mascara 256x256 (R=densidad cesped, G=humedad/lushness, B=dentro de la baseplate)
@@ -190,37 +418,36 @@ function createGrassMaskTexture(): THREE.DataTexture {
       const wx = GROUND_MIN_X + ((ix + 0.5) / W) * GROUND_W
       const idx = (iz * W + ix) * 4
 
-      // Recorte suave en el sendero de tierra (igual que build-terrain.mjs: deja muy poca hierba en los bordes)
       const pw = getPathWeight(wx, wz)
-      let density = 1 - sstep(0.28, 0.72, pw)
+      let density = 1 - sstep(0.24, 0.62, pw)
 
-      // Recorte limpio del estanque
       const pd = getPondLocalDist(wx, wz)
-      if (pd < 1.18) density *= sstep(0.86, 1.18, pd)
+      if (pd < 1.24) density *= sstep(0.98, 1.24, pd)
 
-      // Despejar ligeramente la placa de spawn (0, 10)
+      // Placa de spawn (0, 10)
       const sd = Math.max(Math.abs(wx) - 6.2, Math.abs(wz - 10) - 6.2)
       if (sd < 1.8) density *= sstep(0, 1.8, sd)
 
-      // Despejar interior de las casas clasicas
+      // Casas clasicas
       for (let h = 0; h < CLASSIC_HOUSES.length; h++) {
         const [hx, , hz] = CLASSIC_HOUSES[h].position
         const hd = Math.max(Math.abs(wx - hx) - 10.6, Math.abs(wz - hz) - 10.6)
         if (hd < 2.2) density *= sstep(0, 2.2, hd)
       }
 
-      // Despejar nucleo del tronco Sakura heroico
+      // Tronco Sakura heroico y base del banco de madera
       const heroD = Math.hypot(wx - HERO_SAKURA_POS[0], wz - HERO_SAKURA_POS[2])
-      if (heroD < 2.8) density *= sstep(1.2, 2.8, heroD)
+      if (heroD < 2.6) density *= sstep(1.1, 2.6, heroD)
 
-      // Humedad/frondosidad para alternar pradera verde fresca y salvia dorada
+      const benchD = Math.hypot(wx - SAKURA_BENCH_POS[0], wz - SAKURA_BENCH_POS[2])
+      if (benchD < 2.9) density *= sstep(1.5, 2.9, benchD)
+
       let lush = fbm2(wx * 0.065 + 31, wz * 0.065 + 17)
-      if (pd < 1.75) lush = Math.max(lush, 0.78)
+      if (pd < 1.7) lush = Math.max(lush, 0.78)
 
-      // Borde exterior de la baseplate 260x220
       const edgeX = Math.min(wx - GROUND_MIN_X, GROUND_MIN_X + GROUND_W - wx)
       const edgeZ = Math.min(wz - GROUND_MIN_Z, GROUND_MIN_Z + GROUND_D - wz)
-      const edge = sstep(0.4, 3.2, Math.min(edgeX, edgeZ))
+      const edge = sstep(0.4, 3.0, Math.min(edgeX, edgeZ))
 
       data[idx] = Math.round(clamp01(density) * 255)
       data[idx + 1] = Math.round(clamp01(lush) * 255)
@@ -240,8 +467,7 @@ function createGrassMaskTexture(): THREE.DataTexture {
   return tex
 }
 
-// Geometria de manojo de briznas curvadas IDENTICA a build-terrain.mjs (5 verts / 3 tris por brizna)
-// usando los colores lineales EXACTOS de Living_Grass en Terrain_Wildlife_Living.glb
+// Geometria de manojo de briznas curvadas (4 verts / 2 tris optimizados para cubrir TODO el mapa 260x220 permanentemente)
 function createAuthenticGrassClumpGeometry(
   seed: number,
   bladeCount: number,
@@ -252,8 +478,8 @@ function createAuthenticGrassClumpGeometry(
   heightMax: number,
 ): THREE.BufferGeometry {
   const r = rng(seed)
-  const vertsPerBlade = 5
-  const trisPerBlade = 3
+  const vertsPerBlade = 4
+  const trisPerBlade = 2
   const posArr = new Float32Array(bladeCount * vertsPerBlade * 3)
   const colArr = new Float32Array(bladeCount * vertsPerBlade * 3)
   const normArr = new Float32Array(bladeCount * vertsPerBlade * 3)
@@ -264,9 +490,9 @@ function createAuthenticGrassClumpGeometry(
     const ox = (r() - 0.5) * spread
     const oz = (r() - 0.5) * spread
     const lush = r()
-    const seedHead = r() < 0.055
-    let H = lerp(heightMin, heightMax, lush) * (0.85 + r() * 0.35)
-    if (seedHead) H *= 1.28
+    const seedHead = r() < 0.06
+    let H = lerp(heightMin, heightMax, lush) * (0.85 + r() * 0.36)
+    if (seedHead) H *= 1.32
     const W = lerp(widthMin, widthMax, r())
     const yaw = r() * Math.PI * 2
     const wdx = Math.cos(yaw)
@@ -274,98 +500,86 @@ function createAuthenticGrassClumpGeometry(
     const la = r() * Math.PI * 2
     const ldx = Math.cos(la)
     const ldz = Math.sin(la)
-    const leanAmt = 0.14 + r() * 0.38
+    const leanAmt = 0.16 + r() * 0.42
 
-    // Colores lineales EXACTOS de tools/build-terrain.mjs (Terrain_Wildlife_Living.glb)
-    const cBaseR = lerp(0.30, 0.15, lush)
-    const cBaseG = lerp(0.33, 0.30, lush)
-    const cBaseB = lerp(0.12, 0.10, lush)
-    const cTipR = seedHead ? 0.78 : lerp(0.62, 0.40, lush)
-    const cTipG = seedHead ? 0.68 : lerp(0.62, 0.62, lush)
-    const cTipB = seedHead ? 0.40 : lerp(0.29, 0.23, lush)
+    // Paleta lineal exacta de Living_Grass (pradera salvia-oliva luminosa fiel a IMG_9535)
+    const cBaseR = lerp(0.32, 0.17, lush)
+    const cBaseG = lerp(0.36, 0.33, lush)
+    const cBaseB = lerp(0.14, 0.12, lush)
+    const cTipR = seedHead ? 0.80 : lerp(0.64, 0.44, lush)
+    const cTipG = seedHead ? 0.72 : lerp(0.66, 0.65, lush)
+    const cTipB = seedHead ? 0.44 : lerp(0.34, 0.27, lush)
     const jtR = 0.88 + r() * 0.22
     const jtG = 0.90 + r() * 0.18
     const jtB = 0.88 + r() * 0.20
 
     const vBase = b * vertsPerBlade
-    const stages: [number, number][] = [
-      [0, 1],
-      [0.45, 0.6],
-      [1, 0],
-    ]
-    let write = 0
-    for (let s = 0; s < stages.length; s++) {
-      const [v, wf] = stages[s]
-      const cx = ox + ldx * leanAmt * H * 0.55 * v * v
-      const cz = oz + ldz * leanAmt * H * 0.55 * v * v
-      const cy = H * v * (1 - 0.16 * leanAmt * v * v)
+    const hw = W * 0.5
 
-      const cr = lerp(cBaseR, cTipR, v) * jtR
-      const cg = lerp(cBaseG, cTipG, v) * jtG
-      const cb = lerp(cBaseB, cTipB, v) * jtB
+    // v0: base izquierda
+    posArr[vBase * 3] = ox - wdx * hw
+    posArr[vBase * 3 + 1] = 0
+    posArr[vBase * 3 + 2] = oz - wdz * hw
+    colArr[vBase * 3] = cBaseR * jtR
+    colArr[vBase * 3 + 1] = cBaseG * jtG
+    colArr[vBase * 3 + 2] = cBaseB * jtB
+    normArr[vBase * 3] = -ldz * 0.52
+    normArr[vBase * 3 + 1] = 0.85
+    normArr[vBase * 3 + 2] = ldx * 0.52
+    uvArr[vBase * 2] = 0
+    uvArr[vBase * 2 + 1] = 0
 
-      // Normales suaves orientadas hacia arriba para evitar caras negras con el sol
-      const ny = lerp(0.76, 0.96, v)
-      const nh = Math.sqrt(1 - ny * ny)
-      const nx = -ldz * nh
-      const nz = ldx * nh
+    // v1: base derecha
+    const v1 = vBase + 1
+    posArr[v1 * 3] = ox + wdx * hw
+    posArr[v1 * 3 + 1] = 0
+    posArr[v1 * 3 + 2] = oz + wdz * hw
+    colArr[v1 * 3] = cBaseR * jtR
+    colArr[v1 * 3 + 1] = cBaseG * jtG
+    colArr[v1 * 3 + 2] = cBaseB * jtB
+    normArr[v1 * 3] = -ldz * 0.52
+    normArr[v1 * 3 + 1] = 0.85
+    normArr[v1 * 3 + 2] = ldx * 0.52
+    uvArr[v1 * 2] = 1
+    uvArr[v1 * 2 + 1] = 0
 
-      if (wf === 0) {
-        const vi = vBase + write
-        posArr[vi * 3] = cx
-        posArr[vi * 3 + 1] = cy
-        posArr[vi * 3 + 2] = cz
-        colArr[vi * 3] = cr
-        colArr[vi * 3 + 1] = cg
-        colArr[vi * 3 + 2] = cb
-        normArr[vi * 3] = 0
-        normArr[vi * 3 + 1] = 1
-        normArr[vi * 3 + 2] = 0
-        uvArr[vi * 2] = 0.5
-        uvArr[vi * 2 + 1] = v
-        write++
-      } else {
-        const hw = W * wf * 0.5
-        const vl = vBase + write
-        posArr[vl * 3] = cx - wdx * hw
-        posArr[vl * 3 + 1] = cy
-        posArr[vl * 3 + 2] = cz - wdz * hw
-        colArr[vl * 3] = cr
-        colArr[vl * 3 + 1] = cg
-        colArr[vl * 3 + 2] = cb
-        normArr[vl * 3] = nx
-        normArr[vl * 3 + 1] = ny
-        normArr[vl * 3 + 2] = nz
-        uvArr[vl * 2] = 0
-        uvArr[vl * 2 + 1] = v
-        write++
+    // v2: curvatura media (da perfil arqueado suave con solo 2 triangulos)
+    const v2 = vBase + 2
+    const mv = 0.52
+    const mLean = leanAmt * H * 0.42 * mv
+    posArr[v2 * 3] = ox + ldx * mLean + wdx * (hw * 0.46)
+    posArr[v2 * 3 + 1] = H * mv * (1 - 0.08 * leanAmt)
+    posArr[v2 * 3 + 2] = oz + ldz * mLean + wdz * (hw * 0.46)
+    colArr[v2 * 3] = lerp(cBaseR, cTipR, mv) * jtR
+    colArr[v2 * 3 + 1] = lerp(cBaseG, cTipG, mv) * jtG
+    colArr[v2 * 3 + 2] = lerp(cBaseB, cTipB, mv) * jtB
+    normArr[v2 * 3] = -ldz * 0.34
+    normArr[v2 * 3 + 1] = 0.94
+    normArr[v2 * 3 + 2] = ldx * 0.34
+    uvArr[v2 * 2] = 0.72
+    uvArr[v2 * 2 + 1] = mv
 
-        const vr = vBase + write
-        posArr[vr * 3] = cx + wdx * hw
-        posArr[vr * 3 + 1] = cy
-        posArr[vr * 3 + 2] = cz + wdz * hw
-        colArr[vr * 3] = cr
-        colArr[vr * 3 + 1] = cg
-        colArr[vr * 3 + 2] = cb
-        normArr[vr * 3] = nx
-        normArr[vr * 3 + 1] = ny
-        normArr[vr * 3 + 2] = nz
-        uvArr[vr * 2] = 1
-        uvArr[vr * 2 + 1] = v
-        write++
-      }
-    }
+    // v3: punta fina
+    const v3 = vBase + 3
+    posArr[v3 * 3] = ox + ldx * leanAmt * H * 0.58
+    posArr[v3 * 3 + 1] = H * (1 - 0.16 * leanAmt)
+    posArr[v3 * 3 + 2] = oz + ldz * leanAmt * H * 0.58
+    colArr[v3 * 3] = cTipR * jtR
+    colArr[v3 * 3 + 1] = cTipG * jtG
+    colArr[v3 * 3 + 2] = cTipB * jtB
+    normArr[v3 * 3] = 0
+    normArr[v3 * 3 + 1] = 1
+    normArr[v3 * 3 + 2] = 0
+    uvArr[v3 * 2] = 0.5
+    uvArr[v3 * 2 + 1] = 1
 
     const ii = b * trisPerBlade * 3
     idxArr[ii + 0] = vBase
-    idxArr[ii + 1] = vBase + 2
-    idxArr[ii + 2] = vBase + 1
-    idxArr[ii + 3] = vBase + 1
-    idxArr[ii + 4] = vBase + 2
-    idxArr[ii + 5] = vBase + 3
-    idxArr[ii + 6] = vBase + 2
-    idxArr[ii + 7] = vBase + 4
-    idxArr[ii + 8] = vBase + 3
+    idxArr[ii + 1] = v2
+    idxArr[ii + 2] = v1
+    idxArr[ii + 3] = vBase
+    idxArr[ii + 4] = v3
+    idxArr[ii + 5] = v2
   }
 
   const geo = new THREE.BufferGeometry()
@@ -378,60 +592,32 @@ function createAuthenticGrassClumpGeometry(
   return geo
 }
 
-interface GrassShaderUniforms {
-  uTime: { value: number }
-  uPlayerPos: { value: THREE.Vector2 }
-  uTileSize: { value: number }
-  uFadeStart: { value: number }
-  uFadeEnd: { value: number }
-  uMaskTex: { value: THREE.DataTexture }
-}
-
-// Extiende MeshStandardMaterial de Living_Grass para soportar viento, mascara y wrapping infinito
-// conservando iluminacion PBR real, sombras recibidas, niebla y ciclo dia/noche/lluvia/nieve/matrix
-function createLivingGrassMaterial(
+// Material PBR para cesped 100% ESTATICO mundial (sin circulo ni wrapping alrededor del jugador)
+function createStaticLivingGrassMaterial(
   maskTex: THREE.DataTexture,
-  tileSize: number,
-  fadeStart: number,
-  fadeEnd: number,
   cacheKey: string,
-): { mat: THREE.MeshStandardMaterial; uniforms: GrassShaderUniforms } {
-  const uniforms: GrassShaderUniforms = {
-    uTime: { value: 0 },
-    uPlayerPos: { value: new THREE.Vector2(0, 10) },
-    uTileSize: { value: tileSize },
-    uFadeStart: { value: fadeStart },
-    uFadeEnd: { value: fadeEnd },
-    uMaskTex: { value: maskTex },
-  }
+): { mat: THREE.MeshStandardMaterial; uTime: { value: number } } {
+  const uTime = { value: 0 }
 
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
-    roughness: 0.85,
+    roughness: 0.86,
     metalness: 0.0,
-    emissive: 0x16240c,
-    emissiveIntensity: 0.35,
+    emissive: 0x1a2a10,
+    emissiveIntensity: 0.36,
     side: THREE.DoubleSide,
     envMapIntensity: 0.45,
   })
 
   mat.customProgramCacheKey = () => cacheKey
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = uniforms.uTime
-    shader.uniforms.uPlayerPos = uniforms.uPlayerPos
-    shader.uniforms.uTileSize = uniforms.uTileSize
-    shader.uniforms.uFadeStart = uniforms.uFadeStart
-    shader.uniforms.uFadeEnd = uniforms.uFadeEnd
-    shader.uniforms.uMaskTex = uniforms.uMaskTex
+    shader.uniforms.uTime = uTime
+    shader.uniforms.uMaskTex = { value: maskTex }
 
     shader.vertexShader =
       `
 uniform float uTime;
-uniform vec2 uPlayerPos;
-uniform float uTileSize;
-uniform float uFadeStart;
-uniform float uFadeEnd;
 uniform sampler2D uMaskTex;
 varying float vGrassLush;
 varying float vGrassTip;
@@ -446,28 +632,21 @@ vGrassTip = uv.y;
 vGrassLush = 0.5;
 #ifdef USE_INSTANCING
   mvPosition = instanceMatrix * mvPosition;
-  vec2 gBaseXZ = instanceMatrix[3].xz;
-  vec2 gShift = uTileSize > 0.0 ? uTileSize * floor((uPlayerPos - gBaseXZ) / uTileSize + 0.5) : vec2(0.0);
-  vec2 gWorldXZ = gBaseXZ + gShift;
+  vec2 gWorldXZ = mvPosition.xz;
   vec2 gMaskUv = (gWorldXZ - vec2(${GROUND_MIN_X.toFixed(1)}, ${GROUND_MIN_Z.toFixed(1)})) / vec2(${GROUND_W.toFixed(1)}, ${GROUND_D.toFixed(1)});
   vec4 gMask = texture2D(uMaskTex, clamp(gMaskUv, 0.0, 1.0));
   vGrassLush = gMask.g;
-  float gEdgeFade = 1.0;
-  if (uTileSize > 0.0) {
-    float gDist = length(gWorldXZ - uPlayerPos);
-    gEdgeFade = 1.0 - smoothstep(uFadeStart, uFadeEnd, gDist);
-  }
-  float gHScale = gMask.r * gMask.b * gEdgeFade;
+  float gHScale = gMask.r * gMask.b;
   float gBend = uv.y * uv.y;
-  float gWind = sin(uTime * 1.45 + gWorldXZ.x * 0.16 + gWorldXZ.y * 0.12) * 0.15
-              + sin(uTime * 2.8 + gWorldXZ.x * 0.34 - gWorldXZ.y * 0.27) * 0.06;
-  float gFlutter = sin(uTime * 5.0 + gBaseXZ.x * 3.7 + gBaseXZ.y * 2.9) * 0.03;
-  mvPosition.x += gShift.x + (gWind * 0.88 + gFlutter) * gBend * gHScale;
-  mvPosition.z += gShift.y + (gWind * 0.44 - gFlutter * 0.7) * gBend * gHScale;
+  float gWind = sin(uTime * 1.42 + gWorldXZ.x * 0.14 + gWorldXZ.y * 0.11) * 0.16
+              + sin(uTime * 2.65 + gWorldXZ.x * 0.31 - gWorldXZ.y * 0.24) * 0.065;
+  float gFlutter = sin(uTime * 4.7 + instanceMatrix[3].x * 3.1 + instanceMatrix[3].z * 2.6) * 0.032;
+  mvPosition.x += (gWind * 0.88 + gFlutter) * gBend * gHScale;
+  mvPosition.z += (gWind * 0.44 - gFlutter * 0.65) * gBend * gHScale;
   if (gHScale < 0.06) {
     mvPosition.y = -2.0;
   } else {
-    mvPosition.y *= gHScale * (0.86 + gMask.g * 0.34);
+    mvPosition.y *= gHScale * (0.88 + gMask.g * 0.32);
     mvPosition.y += ${GROUND_BASE_Y.toFixed(3)};
   }
   gWorldPosOut = mvPosition;
@@ -496,16 +675,15 @@ varying float vGrassTip;
       '#include <color_fragment>',
       `
 #include <color_fragment>
-// Variacion organica sutil entre zonas secas calidas y zonas humedas verdes (fiel al GLB original)
-vec3 gWarmTint = vec3(1.10, 1.04, 0.90);
-vec3 gLushTint = vec3(0.86, 1.06, 0.84);
+vec3 gWarmTint = vec3(1.10, 1.05, 0.92);
+vec3 gLushTint = vec3(0.88, 1.06, 0.86);
 diffuseColor.rgb *= mix(gWarmTint, gLushTint, vGrassLush);
-diffuseColor.rgb *= mix(0.88, 1.08, vGrassTip);
+diffuseColor.rgb *= mix(0.88, 1.09, vGrassTip);
 `,
     )
   }
 
-  return { mat, uniforms }
+  return { mat, uTime }
 }
 
 // Extrae y centra una geometria REAL de Terrain_Wildlife_Living.glb en (0, 0, 0) apoyada en y = 0
@@ -514,6 +692,7 @@ function extractCenteredMesh(
   name: string,
   groundOffset = 0,
   preserveX = false,
+  centerY = false,
 ): { geo: THREE.BufferGeometry; mat: THREE.Material } | null {
   const obj = root.getObjectByName(name)
   if (!obj || !(obj as THREE.Mesh).isMesh) return null
@@ -524,9 +703,9 @@ function extractCenteredMesh(
   const box = geo.boundingBox
   if (box) {
     const cx = preserveX ? 0 : (box.min.x + box.max.x) * 0.5
+    const cy = centerY ? (box.min.y + box.max.y) * 0.5 : box.min.y - groundOffset
     const cz = (box.min.z + box.max.z) * 0.5
-    const minY = box.min.y
-    geo.translate(-cx, -minY + groundOffset, -cz)
+    geo.translate(-cx, -cy, -cz)
   }
   geo.computeBoundingSphere()
   const mat = Array.isArray(mesh.material) ? mesh.material[0].clone() : mesh.material.clone()
@@ -534,6 +713,62 @@ function extractCenteredMesh(
     mat.envMapIntensity = 0.45
   }
   return { geo, mat }
+}
+
+// Asigna UVs planares suaves en las alas del GLB para poder superponer venacion y lunares finos sin tocar vertexColors
+function applyButterflyWingUVs(geo: THREE.BufferGeometry, sideSign: 1 | -1) {
+  const pos = geo.attributes.position as THREE.BufferAttribute
+  const uvs = new Float32Array(pos.count * 2)
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i) * sideSign
+    const z = pos.getZ(i)
+    const u = clamp01(x / 0.17)
+    const v = clamp01((z + 0.105) / 0.21)
+    uvs[i * 2] = u
+    uvs[i * 2 + 1] = v
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2))
+}
+
+// Combina el cuerpo real de la mariposa con un par de antenas curvadas finas
+function createButterflyBodyWithAntennae(baseBodyGeo: THREE.BufferGeometry): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = []
+  const body = baseBodyGeo.index ? baseBodyGeo.toNonIndexed() : baseBodyGeo.clone()
+  if (!body.attributes.normal) body.computeVertexNormals()
+  if (!body.attributes.color) {
+    const cols = new Float32Array(body.attributes.position.count * 3).fill(0.14)
+    body.setAttribute('color', new THREE.BufferAttribute(cols, 3))
+  }
+  parts.push(body)
+
+  for (const side of [-1, 1]) {
+    const ant = new THREE.CylinderGeometry(0.0022, 0.0038, 0.072, 5)
+    ant.rotateX(Math.PI * 0.32)
+    ant.rotateZ(side * -0.42)
+    ant.translate(side * 0.018, 0.022, 0.095)
+    const antNonIdx = ant.toNonIndexed()
+    ant.dispose()
+    const cols = new Float32Array(antNonIdx.attributes.position.count * 3).fill(0.08)
+    antNonIdx.setAttribute('color', new THREE.BufferAttribute(cols, 3))
+    parts.push(antNonIdx)
+  }
+
+  // Normalizar atributos antes de fusionar
+  const normalized = parts.map((g) => {
+    const clean = new THREE.BufferGeometry()
+    clean.setAttribute('position', g.attributes.position)
+    clean.setAttribute('normal', g.attributes.normal)
+    clean.setAttribute('color', g.attributes.color)
+    return clean
+  })
+  const merged = mergeGeometries(normalized, false)
+  for (const p of parts) p.dispose()
+  for (const n of normalized) n.dispose()
+  if (merged) {
+    merged.computeBoundingSphere()
+    return merged
+  }
+  return baseBodyGeo.clone()
 }
 
 function createWildflowerHeadGeometry(): THREE.BufferGeometry {
@@ -551,7 +786,17 @@ function createWildflowerHeadGeometry(): THREE.BufferGeometry {
 }
 
 function createSteppingStoneGeometry(): THREE.BufferGeometry {
-  const geo = new THREE.CylinderGeometry(0.56, 0.64, 0.08, 9)
+  const geo = new THREE.CylinderGeometry(0.54, 0.66, 0.09, 10)
+  const pos = geo.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    const z = pos.getZ(i)
+    const a = Math.atan2(z, x)
+    const warp = 1 + Math.sin(a * 3 + 0.7) * 0.11 + Math.cos(a * 2 - 0.5) * 0.08
+    pos.setX(i, x * warp)
+    pos.setZ(i, z * warp)
+  }
+  geo.computeVertexNormals()
   geo.computeBoundingSphere()
   return geo
 }
@@ -734,7 +979,15 @@ function SakuraPetalRain({ active }: { active: boolean }) {
 
 /* ==================== 2. TERRENO ORGÁNICO 100% AUTÉNTICO EXPANDIDO A 260×220 ==================== */
 
-function OrganicWildlifeWorld({ active, engine }: { active: boolean; engine?: GameEngine }) {
+interface ButterflySpeciesAsset {
+  wingLGeo: THREE.BufferGeometry
+  wingRGeo: THREE.BufferGeometry
+  wingMat: THREE.MeshStandardMaterial
+  bodyGeo: THREE.BufferGeometry
+  bodyMat: THREE.MeshStandardMaterial
+}
+
+function OrganicWildlifeWorld({ active }: { active: boolean }) {
   const [bundle, setBundle] = useState<{
     gltf: GLTF
     diffuse: THREE.Texture
@@ -762,71 +1015,20 @@ function OrganicWildlifeWorld({ active, engine }: { active: boolean; engine?: Ga
     const { gltf, diffuse, normal } = bundle
     const src = gltf.scene
 
-    // 1. Suelo 260x220 con las texturas EXACTAS GroundDetail/GroundNormal (repeat x/3, z/3)
-    //    y colores lineales EXACTOS de tools/build-terrain.mjs (sin borde circular)
-    const groundGeo = new THREE.PlaneGeometry(GROUND_W, GROUND_D, 72, 60)
+    // 1. Suelo 260x220 de alta resolucion (128x108) con poza perfectamente alineada al estanque
+    const groundGeo = new THREE.PlaneGeometry(GROUND_W, GROUND_D, 128, 108)
     groundGeo.rotateX(-Math.PI / 2)
     groundGeo.translate(0, 0, GROUND_CENTER_Z)
 
     const pos = groundGeo.attributes.position as THREE.BufferAttribute
-    const colors = new Float32Array(pos.count * 3)
-    const treeSites = getTreeSites().filter((s) => s.y === 0)
-
     for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i)
-      const z = pos.getZ(i)
-      const y = getMeadowHeight(x, z)
-      pos.setY(i, y)
-
-      const moisture = fbm2(x * 0.065 + 31, z * 0.065 + 17)
-      // Pradera seca calida <-> verde exuberante (valores lineales EXACTOS de build-terrain.mjs)
-      let r = lerp(0.52, 0.24, moisture)
-      let g = lerp(0.52, 0.46, moisture)
-      let b = lerp(0.24, 0.16, moisture)
-
-      // Sombra suave bajo los arboles
-      for (let t = 0; t < treeSites.length; t++) {
-        const dx = Math.abs(x - treeSites[t].x)
-        const dz = Math.abs(z - treeSites[t].z)
-        if (dx < 6.5 && dz < 6.5) {
-          const d = Math.hypot(dx, dz)
-          if (d < 6.5) {
-            const shade = (1 - d / 6.5) * 0.28
-            r = lerp(r, 0.18, shade)
-            g = lerp(g, 0.26, shade)
-            b = lerp(b, 0.12, shade)
-          }
-        }
-      }
-
-      // Camino de tierra organico (lineal [0.60, 0.46, 0.31])
-      const pw = getPathWeight(x, z)
-      if (pw > 0.01) {
-        r = lerp(r, 0.60, pw * 0.94)
-        g = lerp(g, 0.46, pw * 0.94)
-        b = lerp(b, 0.31, pw * 0.94)
-      }
-
-      // Orilla arenosa del estanque -> lodo oscuro bajo el agua
-      const pd = getPondLocalDist(x, z)
-      if (pd < 1.38) {
-        const shore = sstep(1.38, 0.95, pd) * 0.8
-        r = lerp(r, 0.64, shore)
-        g = lerp(g, 0.56, shore)
-        b = lerp(b, 0.40, shore)
-        const deep = sstep(0.96, 0.68, pd)
-        r = lerp(r, 0.36, deep)
-        g = lerp(g, 0.34, deep)
-        b = lerp(b, 0.24, deep)
-      }
-
-      colors[i * 3] = r
-      colors[i * 3 + 1] = g
-      colors[i * 3 + 2] = b
+      pos.setY(i, getMeadowHeight(pos.getX(i), pos.getZ(i)))
     }
-    groundGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     groundGeo.computeVertexNormals()
     groundGeo.computeBoundingSphere()
+
+    // Macro albedo 1024x1024 + micro detalle GroundDetail + relieve GroundNormal
+    const macroTex = createDetailedGroundAlbedoTexture()
 
     const dTex = diffuse.clone()
     dTex.colorSpace = THREE.SRGBColorSpace
@@ -836,50 +1038,46 @@ function OrganicWildlifeWorld({ active, engine }: { active: boolean; engine?: Ga
     dTex.needsUpdate = true
 
     const nTex = normal.clone()
+    nTex.colorSpace = THREE.NoColorSpace
     nTex.wrapS = THREE.RepeatWrapping
     nTex.wrapT = THREE.RepeatWrapping
     nTex.repeat.set(GROUND_W / 3, GROUND_D / 3)
     nTex.needsUpdate = true
 
     const groundMat = new THREE.MeshStandardMaterial({
-      map: dTex,
+      map: macroTex,
       normalMap: nTex,
-      normalScale: new THREE.Vector2(0.45, 0.45),
-      vertexColors: true,
-      roughness: 1.0,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.96,
       metalness: 0.0,
-      emissive: 0x101b09,
-      emissiveIntensity: 0.24,
-      envMapIntensity: 0.38,
+      emissive: 0x0e1808,
+      emissiveIntensity: 0.22,
+      envMapIntensity: 0.36,
     })
 
-    // 2. Mascara mundial + cesped vivo autentico en 3 capas (inner denso + mid + far estatico)
-    const maskTex = createGrassMaskTexture()
-    const innerGrassGeo = createAuthenticGrassClumpGeometry(101, 16, 1.35, 0.036, 0.062, 0.42, 0.92)
-    const midGrassGeo = createAuthenticGrassClumpGeometry(202, 10, 2.75, 0.068, 0.105, 0.44, 0.98)
-    const farGrassGeo = createAuthenticGrassClumpGeometry(303, 6, 3.6, 0.105, 0.16, 0.45, 1.02)
+    groundMat.customProgramCacheKey = () => 'lwbox-detailed-ground-macro-v2'
+    groundMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uDetailTex = { value: dTex }
+      shader.fragmentShader = `uniform sampler2D uDetailTex;\n` + shader.fragmentShader
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `
+#include <map_fragment>
+#ifdef USE_MAP
+  vec3 gMicro = texture2D(uDetailTex, vMapUv * vec2(${(GROUND_W / 3).toFixed(2)}, ${(GROUND_D / 3).toFixed(2)})).rgb;
+  float gMicroLuma = dot(gMicro, vec3(0.30, 0.59, 0.11));
+  diffuseColor.rgb *= mix(0.84, 1.18, clamp(gMicroLuma * 1.18, 0.0, 1.0));
+#endif
+`,
+      )
+    }
 
-    const innerGrass = createLivingGrassMaterial(
-      maskTex,
-      INNER_GRASS_TILE,
-      INNER_GRASS_TILE * 0.31,
-      INNER_GRASS_TILE * 0.48,
-      'lwbox-living-grass-inner-v1',
-    )
-    const midGrass = createLivingGrassMaterial(
-      maskTex,
-      MID_GRASS_TILE,
-      MID_GRASS_TILE * 0.33,
-      MID_GRASS_TILE * 0.49,
-      'lwbox-living-grass-mid-v1',
-    )
-    const farGrass = createLivingGrassMaterial(
-      maskTex,
-      0,
-      999,
-      999,
-      'lwbox-living-grass-far-v1',
-    )
+    // 2. Mascara mundial + cesped 100% ESTATICO en toda la baseplate 260x220 (sin circulo de jugador)
+    const maskTex = createGrassMaskTexture()
+    const meadowGrassGeo = createAuthenticGrassClumpGeometry(101, 18, 4.15, 0.055, 0.098, 0.44, 0.98)
+    const edgeGrassGeo = createAuthenticGrassClumpGeometry(202, 12, 1.65, 0.045, 0.078, 0.36, 0.84)
+    const meadowGrass = createStaticLivingGrassMaterial(maskTex, 'lwbox-static-meadow-grass-v2')
+    const edgeGrass = createStaticLivingGrassMaterial(maskTex, 'lwbox-static-edge-grass-v2')
 
     // 3. Props REALES extraidos de Terrain_Wildlife_Living.glb
     const shrubA = extractCenteredMesh(src, 'Shrub_0_Foliage', -0.05)
@@ -889,23 +1087,49 @@ function OrganicWildlifeWorld({ active, engine }: { active: boolean; engine?: Ga
     const rockA = extractCenteredMesh(src, 'Rock_0', -0.08)
     const rockB = extractCenteredMesh(src, 'Rock_1', -0.08)
     const reed = extractCenteredMesh(src, 'ReedCluster_0_Reeds', -0.04)
-    const bfLeft = extractCenteredMesh(src, 'Butterfly_0_WingLMesh', 0, true)
-    const bfRight = extractCenteredMesh(src, 'Butterfly_0_WingRMesh', 0, true)
-    if (bfLeft && bfLeft.mat instanceof THREE.MeshStandardMaterial) {
-      bfLeft.mat.color.set('#ffffff')
-      bfLeft.mat.vertexColors = false
-    }
-    if (bfRight && bfRight.mat instanceof THREE.MeshStandardMaterial) {
-      bfRight.mat.color.set('#ffffff')
-      bfRight.mat.vertexColors = false
+
+    // 4. Todas las 6 especies REALES de mariposas del GLB (conservando gradientes vertexColors + textura fina de venas/lunares + cuerpo y antenas)
+    const wingDetailTex = createButterflyWingDetailTexture()
+    const butterflySpecies: ButterflySpeciesAsset[] = []
+    for (let s = 0; s < BUTTERFLY_SPECIES_COUNT; s++) {
+      const wl = extractCenteredMesh(src, `Butterfly_${s}_WingLMesh`, 0, true, true)
+      const wr = extractCenteredMesh(src, `Butterfly_${s}_WingRMesh`, 0, true, true)
+      const bd = extractCenteredMesh(src, `Butterfly_${s}_Body`, 0, false, true)
+      if (!wl || !wr || !bd) continue
+
+      applyButterflyWingUVs(wl.geo, -1)
+      applyButterflyWingUVs(wr.geo, 1)
+
+      const wingMat = new THREE.MeshStandardMaterial({
+        map: wingDetailTex,
+        vertexColors: true,
+        side: THREE.DoubleSide,
+        roughness: 0.44,
+        metalness: 0.05,
+        emissive: 0x2a1b10,
+        emissiveIntensity: 0.34,
+        envMapIntensity: 0.6,
+      })
+      const bodyGeo = createButterflyBodyWithAntennae(bd.geo)
+      bd.geo.dispose()
+      bd.mat.dispose()
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: '#221a16',
+        vertexColors: true,
+        roughness: 0.65,
+        metalness: 0.05,
+      })
+      butterflySpecies.push({ wingLGeo: wl.geo, wingRGeo: wr.geo, wingMat, bodyGeo, bodyMat })
     }
 
-    // Estanque autentico (PondWater + Ripples + LilyPads) sin disco circular ni bordes flotando
+    // 5. Estanque vivo perfectamente alineado (agua cristalina translucida, ondas animadas, nenufares y rocas de orilla)
     const pondGroup = new THREE.Group()
     const pondRipples: { mesh: THREE.Mesh; phase: number; maxScale: number }[] = []
     const pondKeep = ['PondWater', 'Ripple_', 'LilyPads']
-    const pondChildren: THREE.Object3D[] = []
+    const ownedPondMats: THREE.Material[] = []
     const clonedForPond = src.clone(true)
+    const pondChildren: THREE.Object3D[] = []
+
     clonedForPond.traverse((o) => {
       const mesh = o as THREE.Mesh
       if (!mesh.isMesh) return
@@ -914,18 +1138,43 @@ function OrganicWildlifeWorld({ active, engine }: { active: boolean; engine?: Ga
         const cm = mesh.clone()
         mesh.matrixWorld.decompose(cm.position, cm.quaternion, cm.scale)
         cm.castShadow = false
-        cm.receiveShadow = false
-        if (mesh.name.startsWith('Ripple_')) {
+        cm.receiveShadow = mesh.name === 'PondWater' || mesh.name === 'LilyPads'
+
+        if (mesh.name === 'PondWater') {
+          const waterMat = new THREE.MeshStandardMaterial({
+            color: '#2c84a3',
+            vertexColors: true,
+            transparent: true,
+            opacity: 0.86,
+            roughness: 0.14,
+            metalness: 0.12,
+            emissive: '#0c2e3d',
+            emissiveIntensity: 0.24,
+            envMapIntensity: 0.95,
+          })
+          cm.material = waterMat
+          cm.renderOrder = 1
+          ownedPondMats.push(waterMat)
+        } else if (mesh.name.startsWith('Ripple_')) {
           cm.renderOrder = 2
-          const rippleMat = Array.isArray(mesh.material) ? mesh.material[0].clone() : mesh.material.clone()
-          rippleMat.transparent = true
-          rippleMat.depthWrite = false
+          cm.position.y = GLB_POND_WATER_Y + 0.018
+          const rippleMat = new THREE.MeshBasicMaterial({
+            color: '#d8f4ff',
+            transparent: true,
+            opacity: 0.34,
+            depthWrite: false,
+          })
           cm.material = rippleMat
+          ownedPondMats.push(rippleMat)
           pondRipples.push({
             mesh: cm,
             phase: pondRipples.length * 0.21,
-            maxScale: 1.55 + (pondRipples.length % 3) * 0.35,
+            maxScale: 1.5 + (pondRipples.length % 3) * 0.32,
           })
+        } else if (mesh.name === 'LilyPads') {
+          cm.renderOrder = 3
+          // Asegurar que los nenufares floten justo sobre la lamina de agua
+          cm.position.y += 0.025
         }
         pondChildren.push(cm)
       }
@@ -955,16 +1204,16 @@ function OrganicWildlifeWorld({ active, engine }: { active: boolean; engine?: Ga
       logGroup.add(sm)
     }
 
-    // Piedras de sendero planas usando material real de roca del GLB (sin flotar ni enterrarse)
+    // Piedras de sendero planas irregulares con variacion tonal calida/fria
     const stoneGeo = createSteppingStoneGeometry()
     const stoneMat = new THREE.MeshStandardMaterial({
-      color: '#b8b2a6',
-      roughness: 0.96,
+      color: '#ffffff',
+      roughness: 0.94,
       metalness: 0.0,
-      envMapIntensity: 0.35,
+      envMapIntensity: 0.36,
     })
 
-    // Flores silvestres delicadas (paleta exacta de build-terrain.mjs)
+    // Flores silvestres delicadas
     const stemGeo = new THREE.CylinderGeometry(0.018, 0.024, 1, 5)
     const stemMat = new THREE.MeshStandardMaterial({ color: '#6e8f4e', roughness: 0.88 })
     const flowerGeo = createWildflowerHeadGeometry()
@@ -977,13 +1226,15 @@ function OrganicWildlifeWorld({ active, engine }: { active: boolean; engine?: Ga
     return {
       groundGeo,
       groundMat,
+      macroTex,
+      detailTex: dTex,
+      normalTex: nTex,
       maskTex,
-      innerGrassGeo,
-      midGrassGeo,
-      farGrassGeo,
-      innerGrass,
-      midGrass,
-      farGrass,
+      wingDetailTex,
+      meadowGrassGeo,
+      edgeGrassGeo,
+      meadowGrass,
+      edgeGrass,
       shrubA,
       shrubB,
       shrubC,
@@ -991,10 +1242,10 @@ function OrganicWildlifeWorld({ active, engine }: { active: boolean; engine?: Ga
       rockA,
       rockB,
       reed,
-      bfLeft,
-      bfRight,
+      butterflySpecies,
       pondGroup,
       pondRipples,
+      ownedPondMats,
       logGroup,
       stoneGeo,
       stoneMat,
@@ -1005,21 +1256,21 @@ function OrganicWildlifeWorld({ active, engine }: { active: boolean; engine?: Ga
     }
   }, [bundle])
 
-  // Limpieza strictly ligada al ciclo de vida de realAssets
+  // Limpieza ligada estrictamente al ciclo de vida de realAssets
   useEffect(() => {
     if (!realAssets) return
     return () => {
       realAssets.groundGeo.dispose()
-      realAssets.groundMat.map?.dispose()
-      realAssets.groundMat.normalMap?.dispose()
+      realAssets.macroTex.dispose()
+      realAssets.detailTex.dispose()
+      realAssets.normalTex.dispose()
       realAssets.groundMat.dispose()
       realAssets.maskTex.dispose()
-      realAssets.innerGrassGeo.dispose()
-      realAssets.midGrassGeo.dispose()
-      realAssets.farGrassGeo.dispose()
-      realAssets.innerGrass.mat.dispose()
-      realAssets.midGrass.mat.dispose()
-      realAssets.farGrass.mat.dispose()
+      realAssets.wingDetailTex.dispose()
+      realAssets.meadowGrassGeo.dispose()
+      realAssets.edgeGrassGeo.dispose()
+      realAssets.meadowGrass.mat.dispose()
+      realAssets.edgeGrass.mat.dispose()
       realAssets.shrubA?.geo.dispose()
       realAssets.shrubA?.mat.dispose()
       realAssets.shrubB?.geo.dispose()
@@ -1034,162 +1285,188 @@ function OrganicWildlifeWorld({ active, engine }: { active: boolean; engine?: Ga
       realAssets.rockB?.mat.dispose()
       realAssets.reed?.geo.dispose()
       realAssets.reed?.mat.dispose()
-      realAssets.bfLeft?.geo.dispose()
-      realAssets.bfLeft?.mat.dispose()
-      realAssets.bfRight?.geo.dispose()
-      realAssets.bfRight?.mat.dispose()
+      for (const sp of realAssets.butterflySpecies) {
+        sp.wingLGeo.dispose()
+        sp.wingRGeo.dispose()
+        sp.wingMat.dispose()
+        sp.bodyGeo.dispose()
+        sp.bodyMat.dispose()
+      }
+      for (const m of realAssets.ownedPondMats) m.dispose()
       realAssets.stoneGeo.dispose()
       realAssets.stoneMat.dispose()
       realAssets.stemGeo.dispose()
       realAssets.stemMat.dispose()
       realAssets.flowerGeo.dispose()
       realAssets.flowerMat.dispose()
-      for (const rp of realAssets.pondRipples) {
-        if (Array.isArray(rp.mesh.material)) {
-          for (const m of rp.mesh.material) m.dispose()
-        } else {
-          rp.mesh.material.dispose()
-        }
-      }
     }
   }, [realAssets])
 
-  // Distribucion organica uniforme en toda la baseplate 260x220
+  // Distribucion organica 100% ESTATICA en toda la baseplate 260x220
   const scatter = useMemo(() => {
     const r = rng(339201)
-    const [pondX, pondZ] = getPondWorldCenter()
     const isBlocked = (x: number, z: number, padHouse = 14) => {
-      if (Math.abs(x) < 8.5 && z > 2 && z < 18) return true
-      if (Math.abs(x) < 6 && z < 2) return true
-      if (getPondLocalDist(x, z) < 1.32) return true
-      if (Math.hypot(x - HERO_SAKURA_POS[0], z - HERO_SAKURA_POS[2]) < 8.5) return true
+      if (Math.abs(x) < 8.2 && z > 2 && z < 18) return true
+      if (Math.abs(x) < 5.8 && z < 2) return true
+      if (getPondLocalDist(x, z) < 1.24) return true
+      if (Math.hypot(x - HERO_SAKURA_POS[0], z - HERO_SAKURA_POS[2]) < 7.8) return true
+      if (Math.hypot(x - SAKURA_BENCH_POS[0], z - SAKURA_BENCH_POS[2]) < SAKURA_BENCH_CLEAR_R) return true
       if (CLASSIC_HOUSES.some(({ position: [hx, , hz] }) => Math.abs(x - hx) < padHouse && Math.abs(z - hz) < padHouse)) {
         return true
       }
       return false
     }
 
-    // Rejillas jittered para los 2 anillos que siguen al jugador (cobertura uniforme sin calvas)
-    const innerClumps: { ox: number; oz: number; yaw: number; s: number; sy: number }[] = []
-    const iStep = INNER_GRASS_TILE / INNER_GRASS_GRID
-    for (let gz = 0; gz < INNER_GRASS_GRID; gz++) {
-      for (let gx = 0; gx < INNER_GRASS_GRID; gx++) {
-        innerClumps.push({
-          ox: -INNER_GRASS_TILE * 0.5 + (gx + 0.12 + r() * 0.76) * iStep,
-          oz: -INNER_GRASS_TILE * 0.5 + (gz + 0.12 + r() * 0.76) * iStep,
+    // Rejilla estatica permanente cubriendo TODA la baseplate 260x220 (zero circulo alrededor del jugador)
+    const meadowClumps: { x: number; z: number; yaw: number; s: number; sy: number }[] = []
+    const cols = Math.floor((GROUND_W - 4) / STATIC_GRASS_CELL)
+    const rows = Math.floor((GROUND_D - 4) / STATIC_GRASS_CELL)
+    for (let gz = 0; gz < rows; gz++) {
+      for (let gx = 0; gx < cols; gx++) {
+        const x = GROUND_MIN_X + 2 + (gx + 0.14 + r() * 0.72) * STATIC_GRASS_CELL
+        const z = GROUND_MIN_Z + 2 + (gz + 0.14 + r() * 0.72) * STATIC_GRASS_CELL
+        if (getPondLocalDist(x, z) < 1.15) continue
+        if (getPathWeight(x, z) > 0.62) continue
+        if (Math.abs(x) < 6.6 && z > 3.2 && z < 16.8) continue
+        if (CLASSIC_HOUSES.some(({ position: [hx, , hz] }) => Math.abs(x - hx) < 10.6 && Math.abs(z - hz) < 10.6)) continue
+        if (Math.hypot(x - SAKURA_BENCH_POS[0], z - SAKURA_BENCH_POS[2]) < 2.2) continue
+        meadowClumps.push({
+          x,
+          z,
           yaw: r() * Math.PI * 2,
-          s: 0.92 + r() * 0.28,
-          sy: 0.85 + r() * 0.36,
+          s: 0.96 + r() * 0.34,
+          sy: 0.86 + r() * 0.38,
         })
       }
     }
 
-    const midClumps: { ox: number; oz: number; yaw: number; s: number; sy: number }[] = []
-    const mStep = MID_GRASS_TILE / MID_GRASS_GRID
-    for (let gz = 0; gz < MID_GRASS_GRID; gz++) {
-      for (let gx = 0; gx < MID_GRASS_GRID; gx++) {
-        midClumps.push({
-          ox: -MID_GRASS_TILE * 0.5 + (gx + 0.1 + r() * 0.8) * mStep,
-          oz: -MID_GRASS_TILE * 0.5 + (gz + 0.1 + r() * 0.8) * mStep,
-          yaw: r() * Math.PI * 2,
-          s: 0.95 + r() * 0.32,
-          sy: 0.88 + r() * 0.34,
-        })
-      }
-    }
-
-    // Manchas estaticas por toda la baseplate 260x220 para riqueza visual en planos lejanos
-    const farClumps: { x: number; z: number; yaw: number; s: number; sy: number }[] = []
-    for (let i = 0; i < 3200 && farClumps.length < FAR_GRASS_COUNT; i++) {
-      const x = -126 + r() * 252
-      const z = -40 + r() * 212
-      if (isBlocked(x, z, 12)) continue
-      if (getPathWeight(x, z) > 0.45) continue
-      farClumps.push({
+    // Fleco tupido estatico bordeando caminos de tierra y orilla del estanque (fiel a IMG_9535)
+    const edgeClumps: { x: number; z: number; yaw: number; s: number; sy: number }[] = []
+    for (let i = 0; i < 650 && edgeClumps.length < EDGE_GRASS_TARGET; i++) {
+      const seg = PATH_SEGS[i % PATH_SEGS.length]
+      const t = r()
+      const side = r() < 0.5 ? -1 : 1
+      const dx = seg[2] - seg[0]
+      const dz = seg[3] - seg[1]
+      const len = Math.hypot(dx, dz) || 1
+      const nx = -dz / len
+      const nz = dx / len
+      const dist = seg[4] * (0.76 + r() * 0.38)
+      const x = lerp(seg[0], seg[2], t) + nx * side * dist
+      const z = lerp(seg[1], seg[3], t) + nz * side * dist
+      if (getPondLocalDist(x, z) < 1.16) continue
+      if (getPathWeight(x, z) > 0.52) continue
+      if (Math.abs(x) < 7.2 && z > 3 && z < 17) continue
+      if (Math.hypot(x - SAKURA_BENCH_POS[0], z - SAKURA_BENCH_POS[2]) < 2.8) continue
+      edgeClumps.push({
         x,
         z,
         yaw: r() * Math.PI * 2,
-        s: 0.95 + r() * 0.45,
-        sy: 0.82 + r() * 0.42,
+        s: 0.85 + r() * 0.35,
+        sy: 0.82 + r() * 0.38,
       })
     }
+    for (let i = 0; i < 56; i++) {
+      const a = (i / 56) * Math.PI * 2 + (r() - 0.5) * 0.14
+      const rad = 1.24 + r() * 0.24
+      const x = POND_WORLD_X + Math.cos(a) * GLB_POND_RX * POND_ANCHOR_SCALE * rad
+      const z = POND_WORLD_Z + Math.sin(a) * GLB_POND_RZ * POND_ANCHOR_SCALE * rad
+      edgeClumps.push({ x, z, yaw: r() * Math.PI * 2, s: 0.9 + r() * 0.35, sy: 0.9 + r() * 0.4 })
+    }
 
-    // 4 variantes REALES de arbustos (Shrub_0..3_Foliage)
+    // 4 variantes REALES de arbustos
     const shrubs: { x: number; z: number; s: number; yaw: number }[][] = [[], [], [], []]
-    for (let i = 0; i < 900; i++) {
+    for (let i = 0; i < 1000; i++) {
       const total = shrubs[0].length + shrubs[1].length + shrubs[2].length + shrubs[3].length
       if (total >= REAL_SHRUB_COUNT) break
       const x = -120 + r() * 240
       const z = -38 + r() * 204
       if (isBlocked(x, z, 15)) continue
-      if (getPathWeight(x, z) > 0.25) continue
+      if (getPathWeight(x, z) > 0.24) continue
       shrubs[total % 4].push({ x, z, s: 1.05 + r() * 0.82, yaw: r() * Math.PI * 2 })
     }
 
-    // Rocas REALES (Rock_0, Rock_1) por toda la pradera
+    // Rocas REALES (incluyendo piedras decorativas alrededor de la orilla del estanque)
     const rocksA: { x: number; z: number; sx: number; sy: number; sz: number; yaw: number }[] = []
     const rocksB: { x: number; z: number; sx: number; sy: number; sz: number; yaw: number }[] = []
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + r() * 0.35
+      const x = POND_WORLD_X + Math.cos(a) * GLB_POND_RX * POND_ANCHOR_SCALE * (1.06 + r() * 0.20)
+      const z = POND_WORLD_Z + Math.sin(a) * GLB_POND_RZ * POND_ANCHOR_SCALE * (1.06 + r() * 0.20)
+      const item = {
+        x,
+        z,
+        sx: 0.65 + r() * 0.72,
+        sy: 0.48 + r() * 0.45,
+        sz: 0.65 + r() * 0.65,
+        yaw: r() * Math.PI * 2,
+      }
+      if (i % 2 === 0) rocksA.push(item)
+      else rocksB.push(item)
+    }
     for (let i = 0; i < 900 && rocksA.length + rocksB.length < REAL_ROCK_COUNT; i++) {
       const x = -120 + r() * 240
       const z = -38 + r() * 206
       if (isBlocked(x, z, 13.5)) continue
-      if (getPathWeight(x, z) > 0.35) continue
+      if (getPathWeight(x, z) > 0.32) continue
       const item = {
         x,
         z,
-        sx: 0.85 + r() * 1.15,
-        sy: 0.65 + r() * 0.72,
-        sz: 0.82 + r() * 0.98,
+        sx: 0.82 + r() * 1.12,
+        sy: 0.62 + r() * 0.68,
+        sz: 0.80 + r() * 0.96,
         yaw: r() * Math.PI * 2,
       }
       if (i % 2 === 0) rocksA.push(item)
       else rocksB.push(item)
     }
 
-    // Piedras planas alineadas a los senderos organicos (apoyadas limpiamente en y = 0.025)
-    const stones: { x: number; z: number; sx: number; sz: number; yaw: number }[] = []
+    // Piedras planas variadas incrustadas a lo largo de los senderos reales
+    const stonePalette = ['#c8c5bc', '#b6b1a5', '#a6a39a', '#d0ccc2', '#9e9c92']
+    const stones: { x: number; z: number; sx: number; sz: number; yaw: number; color: string }[] = []
     for (const [ax, az, bx, bz] of PATH_SEGS) {
       const len = Math.hypot(bx - ax, bz - az)
-      const steps = Math.max(2, Math.floor(len / 5.4))
+      const steps = Math.max(3, Math.floor(len / 4.2))
       for (let i = 1; i < steps; i++) {
         const t = i / steps
-        const x = lerp(ax, bx, t) + (r() - 0.5) * 1.25
-        const z = lerp(az, bz, t) + (r() - 0.5) * 1.25
+        const x = lerp(ax, bx, t) + (r() - 0.5) * 2.1
+        const z = lerp(az, bz, t) + (r() - 0.5) * 2.1
         if (Math.abs(x) < 7.5 && z > 3 && z < 17) continue
-        if (getPondLocalDist(x, z) < 1.35) continue
+        if (getPondLocalDist(x, z) < 1.12) continue
         stones.push({
           x,
           z,
-          sx: 0.85 + r() * 0.65,
-          sz: 0.78 + r() * 0.58,
+          sx: 0.72 + r() * 0.72,
+          sz: 0.68 + r() * 0.62,
           yaw: r() * Math.PI * 2,
+          color: stonePalette[Math.floor(r() * stonePalette.length)],
         })
       }
     }
 
-    // Juncos REALES rodeando la orilla del estanque y zonas humedas
+    // Juncos REALES rodeando la orilla limpia del estanque
     const reeds: { x: number; z: number; s: number; yaw: number }[] = []
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2 + r() * 0.22
-      const rx = pondX + Math.cos(a) * (4.15 + r() * 1.8)
-      const rz = pondZ + Math.sin(a) * (3.55 + r() * 1.6)
-      reeds.push({ x: rx, z: rz, s: 1.0 + r() * 0.55, yaw: r() * Math.PI * 2 })
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2 + r() * 0.24
+      const rx = POND_WORLD_X + Math.cos(a) * GLB_POND_RX * POND_ANCHOR_SCALE * (1.06 + r() * 0.26)
+      const rz = POND_WORLD_Z + Math.sin(a) * GLB_POND_RZ * POND_ANCHOR_SCALE * (1.06 + r() * 0.26)
+      reeds.push({ x: rx, z: rz, s: 0.95 + r() * 0.58, yaw: r() * Math.PI * 2 })
     }
     for (let i = 0; i < 200 && reeds.length < REAL_REED_COUNT; i++) {
       const x = -105 + r() * 210
       const z = -30 + r() * 175
       if (isBlocked(x, z, 15) || getPathWeight(x, z) > 0.2) continue
-      reeds.push({ x, z, s: 0.95 + r() * 0.55, yaw: r() * Math.PI * 2 })
+      reeds.push({ x, z, s: 0.95 + r() * 0.52, yaw: r() * Math.PI * 2 })
     }
 
-    // Flores silvestres delicadas (colores de build-terrain.mjs)
+    // Flores silvestres delicadas
     const flowers: { x: number; z: number; h: number; s: number; yaw: number; color: string }[] = []
-    const flowerPalette = ['#f8f3e6', '#facd33', '#9e73e6', '#f799bf', '#fa8c40']
-    for (let i = 0; i < 1800 && flowers.length < FLOWER_COUNT; i++) {
+    const flowerPalette = ['#f8f3e6', '#facd33', '#a67de8', '#f799bf', '#fa8c40']
+    for (let i = 0; i < 2000 && flowers.length < FLOWER_COUNT; i++) {
       const x = -118 + r() * 236
       const z = -36 + r() * 202
       if (isBlocked(x, z, 13.5)) continue
-      if (getPathWeight(x, z) > 0.32) continue
+      if (getPathWeight(x, z) > 0.30) continue
       flowers.push({
         x,
         z,
@@ -1200,24 +1477,30 @@ function OrganicWildlifeWorld({ active, engine }: { active: boolean; engine?: Ga
       })
     }
 
-    // Mariposas REALES multicolores (esquema de build-terrain.mjs)
-    const butterflyColors = ['#ff8c26', '#6fa6ff', '#f7f2e0', '#bf8cff', '#ffbf4c', '#fa99bf']
-    const butterflies = Array.from({ length: BUTTERFLY_COUNT }, (_, i) => ({
-      cx: i < 8 ? pondX + (r() - 0.5) * 18 : -85 + r() * 170,
-      cz: i < 8 ? pondZ + (r() - 0.5) * 18 : -25 + r() * 155,
-      radius: 4.5 + r() * 11,
-      y: 1.5 + r() * 3.2,
-      speed: 0.38 + r() * 0.45,
-      phase: r() * Math.PI * 2,
-      color: butterflyColors[i % butterflyColors.length],
-    }))
+    // Mariposas repartidas por las 6 especies reales (destacando el estanque y el banco Sakura)
+    const butterflies = Array.from({ length: BUTTERFLY_SPECIES_COUNT }, (_, sp) =>
+      Array.from({ length: BUTTERFLIES_PER_SPECIES }, (__, k) => {
+        const nearPond = k === 0
+        const nearBench = k === 1
+        return {
+          cx: nearPond ? POND_WORLD_X + (r() - 0.5) * 9 : nearBench ? SAKURA_BENCH_POS[0] + (r() - 0.5) * 9 : -75 + r() * 150,
+          cz: nearPond ? POND_WORLD_Z + (r() - 0.5) * 9 : nearBench ? SAKURA_BENCH_POS[2] + (r() - 0.5) * 9 : -22 + r() * 145,
+          radius: nearPond || nearBench ? 3.8 + r() * 4.5 : 6.0 + r() * 12,
+          y: 1.55 + r() * 2.5,
+          speed: 0.36 + r() * 0.38,
+          phase: r() * Math.PI * 2 + sp * 1.1,
+          flapRate: 11.5 + r() * 4.5,
+          gateRate: 0.85 + r() * 0.55,
+          scale: 1.38 + r() * 0.35,
+        }
+      }),
+    )
 
-    return { innerClumps, midClumps, farClumps, shrubs, rocksA, rocksB, stones, reeds, flowers, butterflies }
+    return { meadowClumps, edgeClumps, shrubs, rocksA, rocksB, stones, reeds, flowers, butterflies }
   }, [])
 
-  const innerGrassRef = useRef<THREE.InstancedMesh>(null)
-  const midGrassRef = useRef<THREE.InstancedMesh>(null)
-  const farGrassRef = useRef<THREE.InstancedMesh>(null)
+  const meadowGrassRef = useRef<THREE.InstancedMesh>(null)
+  const edgeGrassRef = useRef<THREE.InstancedMesh>(null)
   const shrubARef = useRef<THREE.InstancedMesh>(null)
   const shrubBRef = useRef<THREE.InstancedMesh>(null)
   const shrubCRef = useRef<THREE.InstancedMesh>(null)
@@ -1228,49 +1511,40 @@ function OrganicWildlifeWorld({ active, engine }: { active: boolean; engine?: Ga
   const reedRef = useRef<THREE.InstancedMesh>(null)
   const stemRef = useRef<THREE.InstancedMesh>(null)
   const flowerRef = useRef<THREE.InstancedMesh>(null)
-  const bfLeftRef = useRef<THREE.InstancedMesh>(null)
-  const bfRightRef = useRef<THREE.InstancedMesh>(null)
+  const bfLeftRefs = useRef<(THREE.InstancedMesh | null)[]>([])
+  const bfRightRefs = useRef<(THREE.InstancedMesh | null)[]>([])
+  const bfBodyRefs = useRef<(THREE.InstancedMesh | null)[]>([])
   const dummy = useMemo(() => new THREE.Object3D(), [])
 
-  // Poblar las matrices de InstancedMesh (separado del dispose para seguridad en StrictMode)
+  // Poblar matrices estaticas una sola vez
   useEffect(() => {
     if (!realAssets) return
     const col = new THREE.Color()
 
-    const ig = innerGrassRef.current
-    if (ig) {
-      scatter.innerClumps.forEach((c, i) => {
-        dummy.position.set(c.ox, 0, c.oz)
-        dummy.rotation.set(0, c.yaw, 0)
-        dummy.scale.set(c.s, c.sy, c.s)
-        dummy.updateMatrix()
-        ig.setMatrixAt(i, dummy.matrix)
-      })
-      ig.instanceMatrix.needsUpdate = true
-    }
-
-    const mg = midGrassRef.current
+    const mg = meadowGrassRef.current
     if (mg) {
-      scatter.midClumps.forEach((c, i) => {
-        dummy.position.set(c.ox, 0, c.oz)
+      scatter.meadowClumps.forEach((c, i) => {
+        dummy.position.set(c.x, 0, c.z)
         dummy.rotation.set(0, c.yaw, 0)
         dummy.scale.set(c.s, c.sy, c.s)
         dummy.updateMatrix()
         mg.setMatrixAt(i, dummy.matrix)
       })
       mg.instanceMatrix.needsUpdate = true
+      mg.computeBoundingSphere()
     }
 
-    const fg = farGrassRef.current
-    if (fg) {
-      scatter.farClumps.forEach((c, i) => {
+    const eg = edgeGrassRef.current
+    if (eg) {
+      scatter.edgeClumps.forEach((c, i) => {
         dummy.position.set(c.x, 0, c.z)
         dummy.rotation.set(0, c.yaw, 0)
         dummy.scale.set(c.s, c.sy, c.s)
         dummy.updateMatrix()
-        fg.setMatrixAt(i, dummy.matrix)
+        eg.setMatrixAt(i, dummy.matrix)
       })
-      fg.instanceMatrix.needsUpdate = true
+      eg.instanceMatrix.needsUpdate = true
+      eg.computeBoundingSphere()
     }
 
     const shrubRefs = [shrubARef.current, shrubBRef.current, shrubCRef.current, shrubDRef.current]
@@ -1284,6 +1558,7 @@ function OrganicWildlifeWorld({ active, engine }: { active: boolean; engine?: Ga
         ref.setMatrixAt(i, dummy.matrix)
       })
       ref.instanceMatrix.needsUpdate = true
+      ref.computeBoundingSphere()
     })
 
     const ra = rockARef.current
@@ -1296,6 +1571,7 @@ function OrganicWildlifeWorld({ active, engine }: { active: boolean; engine?: Ga
         ra.setMatrixAt(i, dummy.matrix)
       })
       ra.instanceMatrix.needsUpdate = true
+      ra.computeBoundingSphere()
     }
 
     const rb = rockBRef.current
@@ -1308,18 +1584,22 @@ function OrganicWildlifeWorld({ active, engine }: { active: boolean; engine?: Ga
         rb.setMatrixAt(i, dummy.matrix)
       })
       rb.instanceMatrix.needsUpdate = true
+      rb.computeBoundingSphere()
     }
 
     const stn = stoneRef.current
     if (stn) {
       scatter.stones.forEach((s, i) => {
-        dummy.position.set(s.x, GROUND_BASE_Y + 0.015, s.z)
+        dummy.position.set(s.x, GROUND_BASE_Y + 0.012, s.z)
         dummy.rotation.set(0, s.yaw, 0)
         dummy.scale.set(s.sx, 1, s.sz)
         dummy.updateMatrix()
         stn.setMatrixAt(i, dummy.matrix)
+        stn.setColorAt(i, col.set(s.color))
       })
       stn.instanceMatrix.needsUpdate = true
+      if (stn.instanceColor) stn.instanceColor.needsUpdate = true
+      stn.computeBoundingSphere()
     }
 
     const rd = reedRef.current
@@ -1332,6 +1612,7 @@ function OrganicWildlifeWorld({ active, engine }: { active: boolean; engine?: Ga
         rd.setMatrixAt(i, dummy.matrix)
       })
       rd.instanceMatrix.needsUpdate = true
+      rd.computeBoundingSphere()
     }
 
     const st = stemRef.current
@@ -1356,102 +1637,92 @@ function OrganicWildlifeWorld({ active, engine }: { active: boolean; engine?: Ga
       fl.instanceMatrix.needsUpdate = true
       if (fl.instanceColor) fl.instanceColor.needsUpdate = true
     }
-
-    const bL = bfLeftRef.current
-    const bR = bfRightRef.current
-    if (bL && bR) {
-      scatter.butterflies.forEach((bf, i) => {
-        bL.setColorAt(i, col.set(bf.color))
-        bR.setColorAt(i, col.set(bf.color))
-      })
-      if (bL.instanceColor) bL.instanceColor.needsUpdate = true
-      if (bR.instanceColor) bR.instanceColor.needsUpdate = true
-    }
   }, [realAssets, scatter, dummy])
 
   useFrame((state) => {
     if (!active || !realAssets) return
     const t = state.clock.elapsedTime
-    const px = engine ? engine.pos.x : 0
-    const pz = engine ? engine.pos.z : 10
 
-    realAssets.innerGrass.uniforms.uTime.value = t
-    realAssets.innerGrass.uniforms.uPlayerPos.value.set(px, pz)
-    realAssets.midGrass.uniforms.uTime.value = t
-    realAssets.midGrass.uniforms.uPlayerPos.value.set(px, pz)
-    realAssets.farGrass.uniforms.uTime.value = t
+    // Solo viento global GPU (cero wrapping ni circulos alrededor del jugador)
+    realAssets.meadowGrass.uTime.value = t
+    realAssets.edgeGrass.uTime.value = t
 
-    // Ondas suaves en el estanque real
+    // Ondas suaves en el estanque
     for (let i = 0; i < realAssets.pondRipples.length; i++) {
       const rp = realAssets.pondRipples[i]
       const cyc = (t * 0.24 + rp.phase) % 1
       rp.mesh.scale.setScalar(0.45 + cyc * rp.maxScale)
       const mat = rp.mesh.material
-      if (mat instanceof THREE.Material && 'opacity' in mat) {
-        ;(mat as THREE.MeshBasicMaterial).opacity = (1 - cyc) * 0.34
+      if (mat instanceof THREE.MeshBasicMaterial) {
+        mat.opacity = (1 - cyc) * 0.34
       }
     }
 
-    // Mariposas reales aleteando
-    const bL = bfLeftRef.current
-    const bR = bfRightRef.current
-    if (bL && bR) {
-      for (let i = 0; i < scatter.butterflies.length; i++) {
-        const bf = scatter.butterflies[i]
+    // Mariposas detalladas con aleteo realista (rafagas de aleteo y planeos suaves)
+    for (let s = 0; s < realAssets.butterflySpecies.length; s++) {
+      const bL = bfLeftRefs.current[s]
+      const bR = bfRightRefs.current[s]
+      const bB = bfBodyRefs.current[s]
+      if (!bL || !bR || !bB) continue
+      const list = scatter.butterflies[s]
+      for (let i = 0; i < list.length; i++) {
+        const bf = list[i]
         const a = t * bf.speed + bf.phase
         const x = bf.cx + Math.cos(a) * bf.radius
-        const z = bf.cz + Math.sin(a * 0.85) * bf.radius
-        const y = bf.y + Math.sin(t * 2.1 + bf.phase) * 0.55
-        const yaw = -a
-        const flap = Math.sin(t * 14 + bf.phase) * 0.9
+        const z = bf.cz + Math.sin(a * 0.82) * bf.radius * 0.86
+        const vx = -Math.sin(a) * bf.speed * bf.radius
+        const vz = Math.cos(a * 0.82) * bf.speed * 0.82 * bf.radius * 0.86
+        const yaw = Math.atan2(vx, vz)
+        const gate = Math.max(0.22, Math.sin(t * bf.gateRate + bf.phase) * 0.65 + 0.55)
+        const flap = Math.sin(t * bf.flapRate + bf.phase) * 0.96 * gate + 0.14
+        const y = bf.y + Math.sin(t * 2.2 + bf.phase) * 0.48 + Math.sin(t * bf.flapRate + bf.phase) * 0.045 * gate
+        const pitch = Math.sin(t * 2.2 + bf.phase) * 0.08
 
         dummy.position.set(x, y, z)
-        dummy.rotation.set(0, yaw, flap)
-        dummy.scale.setScalar(1.35)
+        dummy.rotation.order = 'YXZ'
+        dummy.rotation.set(pitch, yaw, 0)
+        dummy.scale.setScalar(bf.scale)
+        dummy.updateMatrix()
+        bB.setMatrixAt(i, dummy.matrix)
+
+        dummy.rotation.set(pitch, yaw, flap)
         dummy.updateMatrix()
         bL.setMatrixAt(i, dummy.matrix)
 
-        dummy.rotation.set(0, yaw, -flap)
+        dummy.rotation.set(pitch, yaw, -flap)
         dummy.updateMatrix()
         bR.setMatrixAt(i, dummy.matrix)
       }
       bL.instanceMatrix.needsUpdate = true
       bR.instanceMatrix.needsUpdate = true
+      bB.instanceMatrix.needsUpdate = true
     }
   })
 
   if (!realAssets) return null
 
-  const pondGroupY = -0.18 - GLB_POND_WATER_Y * POND_ANCHOR_SCALE
+  const pondGroupY = POND_WATER_Y - GLB_POND_WATER_Y * POND_ANCHOR_SCALE
 
   return (
     <group visible={active}>
-      {/* Suelo completo 260x220 con texturas, UV y paleta lineal EXACTA de Terrain_Wildlife_Living.glb */}
+      {/* Suelo 260x220 de alta resolucion con caminos de tierra detallados y poza exactamente alineada */}
       <mesh geometry={realAssets.groundGeo} material={realAssets.groundMat} receiveShadow />
 
-      {/* 3 capas de cesped autentico curvado (inner denso + mid transicion + far estatico) con PBR y viento */}
+      {/* Cesped 100% ESTATICO mundial en toda la baseplate (zero circulo de revelado) */}
       <instancedMesh
-        ref={innerGrassRef}
-        args={[realAssets.innerGrassGeo, realAssets.innerGrass.mat, scatter.innerClumps.length]}
+        ref={meadowGrassRef}
+        args={[realAssets.meadowGrassGeo, realAssets.meadowGrass.mat, scatter.meadowClumps.length]}
         receiveShadow
         frustumCulled={false}
       />
       <instancedMesh
-        ref={midGrassRef}
-        args={[realAssets.midGrassGeo, realAssets.midGrass.mat, scatter.midClumps.length]}
+        ref={edgeGrassRef}
+        args={[realAssets.edgeGrassGeo, realAssets.edgeGrass.mat, scatter.edgeClumps.length]}
         receiveShadow
         frustumCulled={false}
       />
-      {scatter.farClumps.length > 0 && (
-        <instancedMesh
-          ref={farGrassRef}
-          args={[realAssets.farGrassGeo, realAssets.farGrass.mat, scatter.farClumps.length]}
-          receiveShadow
-          frustumCulled={false}
-        />
-      )}
 
-      {/* 4 variantes de arbustos REALES Shrub_0..3_Foliage extraidos del GLB */}
+      {/* 4 variantes de arbustos REALES */}
       {realAssets.shrubA && scatter.shrubs[0].length > 0 && (
         <instancedMesh
           ref={shrubARef}
@@ -1485,7 +1756,7 @@ function OrganicWildlifeWorld({ active, engine }: { active: boolean; engine?: Ga
         />
       )}
 
-      {/* Rocas REALES Rock_0 / Rock_1 extraidas del GLB */}
+      {/* Rocas REALES */}
       {realAssets.rockA && scatter.rocksA.length > 0 && (
         <instancedMesh
           ref={rockARef}
@@ -1503,7 +1774,7 @@ function OrganicWildlifeWorld({ active, engine }: { active: boolean; engine?: Ga
         />
       )}
 
-      {/* Piedras planas alineadas sobre los senderos de tierra */}
+      {/* Piedras planas irregulares en los senderos */}
       <instancedMesh
         ref={stoneRef}
         args={[realAssets.stoneGeo, realAssets.stoneMat, scatter.stones.length]}
@@ -1511,7 +1782,7 @@ function OrganicWildlifeWorld({ active, engine }: { active: boolean; engine?: Ga
         frustumCulled={false}
       />
 
-      {/* Juncos REALES ReedCluster_0 extraidos del GLB */}
+      {/* Juncos REALES alrededor del estanque */}
       {realAssets.reed && (
         <instancedMesh
           ref={reedRef}
@@ -1525,39 +1796,42 @@ function OrganicWildlifeWorld({ active, engine }: { active: boolean; engine?: Ga
       <instancedMesh ref={stemRef} args={[realAssets.stemGeo, realAssets.stemMat, scatter.flowers.length]} frustumCulled={false} />
       <instancedMesh ref={flowerRef} args={[realAssets.flowerGeo, realAssets.flowerMat, scatter.flowers.length]} frustumCulled={false} />
 
-      {/* Estanque vivo real (agua, ondas animadas y nenufares) hundido limpio en la poza */}
-      <group
-        position={[POND_ANCHOR_X, pondGroupY, POND_ANCHOR_Z]}
-        scale={POND_ANCHOR_SCALE}
-        rotation={[0, POND_ANCHOR_ROT_Y, 0]}
-      >
+      {/* Estanque vivo real centrado sin rotacion en la poza excavada (-25.5, -14.5) */}
+      <group position={[POND_ANCHOR_X, pondGroupY, POND_ANCHOR_Z]} scale={POND_ANCHOR_SCALE}>
         <primitive object={realAssets.pondGroup} />
       </group>
 
-      {/* Tronco caido y hongos reales apoyados exactos sobre el cesped junto al estanque */}
-      <group
-        position={[-18.5, GROUND_BASE_Y, -10.5]}
-        scale={1.35}
-        rotation={[0, 0.52, 0]}
-      >
+      {/* Tronco caido y hongos reales junto a la orilla despejada */}
+      <group position={[-17.2, GROUND_BASE_Y, -10.8]} scale={1.35} rotation={[0, 0.52, 0]}>
         <primitive object={realAssets.logGroup} />
       </group>
 
-      {/* Mariposas REALES multicolores volando por todo el mapa */}
-      {realAssets.bfLeft && realAssets.bfRight && (
-        <>
+      {/* 6 especies REALES de mariposas detalladas con venas, lunares perlados, cuerpo y antenas */}
+      {realAssets.butterflySpecies.map((sp, sIdx) => (
+        <group key={`bf-sp-${sIdx}`}>
           <instancedMesh
-            ref={bfLeftRef}
-            args={[realAssets.bfLeft.geo, realAssets.bfLeft.mat, scatter.butterflies.length]}
+            ref={(el) => {
+              bfLeftRefs.current[sIdx] = el
+            }}
+            args={[sp.wingLGeo, sp.wingMat, BUTTERFLIES_PER_SPECIES]}
             frustumCulled={false}
           />
           <instancedMesh
-            ref={bfRightRef}
-            args={[realAssets.bfRight.geo, realAssets.bfRight.mat, scatter.butterflies.length]}
+            ref={(el) => {
+              bfRightRefs.current[sIdx] = el
+            }}
+            args={[sp.wingRGeo, sp.wingMat, BUTTERFLIES_PER_SPECIES]}
             frustumCulled={false}
           />
-        </>
-      )}
+          <instancedMesh
+            ref={(el) => {
+              bfBodyRefs.current[sIdx] = el
+            }}
+            args={[sp.bodyGeo, sp.bodyMat, BUTTERFLIES_PER_SPECIES]}
+            frustumCulled={false}
+          />
+        </group>
+      ))}
     </group>
   )
 }
@@ -1584,11 +1858,12 @@ export function WorldEnvironment({
 
   return (
     <>
-      {hasOrganic && <OrganicWildlifeWorld active={terrain === 'organic'} engine={engine} />}
+      {hasOrganic && <OrganicWildlifeWorld active={terrain === 'organic'} />}
       {hasSakura && (
         <>
           <SakuraPetalRain active={trees === 'sakura'} />
           <SakuraHeroModel active={trees === 'sakura'} />
+          <SakuraBench active={trees === 'sakura'} engine={engine} />
           <RealSakuraForest active={trees === 'sakura'} />
         </>
       )}

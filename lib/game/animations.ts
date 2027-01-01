@@ -621,3 +621,35 @@ export function evaluateAnimationPose(id: AnimId, t: number): AnimPose {
     }
   }
 }
+
+/** Pose relajada sentada para bancos interactivos (funciona en R6, Classic y Minecraft) */
+export function evaluateSitPose(t: number): AnimPose {
+  const breath = Math.sin(t * 1.45)
+  const glance = Math.sin(t * 0.42)
+  const tilt = Math.sin(t * 0.27 + 1.1)
+  return {
+    // Muslos horizontales hacia +Z y rodillas dobladas hacia abajo
+    hipL: 1.48,
+    hipR: 1.46,
+    hipLz: 0,
+    hipRz: 0,
+    kneeL: 1.42,
+    kneeR: 1.4,
+    // Brazos relajados apoyados en los muslos
+    armLx: -0.78 + breath * 0.02,
+    armRx: -0.76 + breath * 0.02,
+    armLz: -0.18,
+    armRz: 0.18,
+    elbL: -0.74,
+    elbR: -0.72,
+    lean: -0.06 + breath * 0.015,
+    sway: tilt * 0.018,
+    twist: glance * 0.025,
+    // Mirada serena hacia la pradera y los petalos
+    headX: -0.05 + breath * 0.025,
+    headY: glance * 0.28,
+    headZ: tilt * 0.05,
+    bob: 0.02 + breath * 0.014,
+  }
+}
+

@@ -3,7 +3,7 @@
 import { useImperativeHandle, useMemo, useRef, type Ref } from 'react'
 import * as THREE from 'three'
 import { PLAYER_HALF, WALK_SPEED, type GameEngine } from '@/lib/game/engine'
-import { evaluateAnimationPose } from '@/lib/game/animations'
+import { evaluateAnimationPose, evaluateSitPose } from '@/lib/game/animations'
 import type { EmoKit } from '@/lib/game/emo'
 import type { EquippedGear } from '@/lib/shop/catalog'
 import { getPantsMaterials, getShirtMaterials, type OutfitMaterialSet } from '@/lib/shop/textures'
@@ -613,15 +613,17 @@ export function Avatar({
       tHeadY -= 0.16 * stagger
     }
 
-    // Raise right arm forward when holding a weapon (unless playing an emote/dance)
-    if (equippedRef.current.weapon && !engine.activeAnim) {
+    // Raise right arm forward when holding a weapon (unless playing an emote/dance or sitting)
+    if (equippedRef.current.weapon && !engine.activeAnim && !engine.sitting) {
       tArmRx = -1.45
       tArmRz = 0.04
       tElbR = -0.05
     }
 
-    if (engine.activeAnim) {
-      const pose = evaluateAnimationPose(engine.activeAnim, engine.animTime)
+    if (engine.sitting || engine.activeAnim) {
+      const pose = engine.sitting
+        ? evaluateSitPose(engine.animTime)
+        : evaluateAnimationPose(engine.activeAnim!, engine.animTime)
       tHipL = pose.hipL
       tHipR = pose.hipR
       tHipLz = pose.hipLz
