@@ -490,7 +490,7 @@ export function Scene({
           register={register}
         />
       ))}
-      <WorldEnvironment terrain={terrainTheme} trees={treesTheme} />
+      <WorldEnvironment engine={engine} terrain={terrainTheme} trees={treesTheme} />
       <RobuxRain
         engine={engine}
         textures={textures}
