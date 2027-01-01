@@ -237,6 +237,26 @@ export default function GameClient() {
   const lastSyncedRef = useRef<{ state: PlayerSyncState; at: number } | null>(null)
   const syncInFlightRef = useRef(false)
 
+  useEffect(() => {
+    unlockAudio()
+    const blockSelect = (e: Event) => {
+      const target = e.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return
+      e.preventDefault()
+    }
+    const blockContext = (e: Event) => {
+      const target = e.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return
+      e.preventDefault()
+    }
+    document.addEventListener('selectstart', blockSelect, { capture: true })
+    document.addEventListener('contextmenu', blockContext, { capture: true })
+    return () => {
+      document.removeEventListener('selectstart', blockSelect, { capture: true })
+      document.removeEventListener('contextmenu', blockContext, { capture: true })
+    }
+  }, [])
+
   useEffect(() => { characterRef.current = character }, [character])
   useEffect(() => { charMenuRef.current = charMenu }, [charMenu])
   useEffect(() => { shopOpenRef.current = shopOpen }, [shopOpen])
@@ -2018,14 +2038,24 @@ export default function GameClient() {
   const localBubble = activeUid ? chatBubbles[activeUid] : undefined
 
   return (
-    <main className="fixed inset-0 select-none overflow-hidden bg-sky" style={{ touchAction: 'none' }}>
+    <main
+      className="fixed inset-0 select-none overflow-hidden bg-sky"
+      style={{ touchAction: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' }}
+      onContextMenu={(e) => {
+        const target = e.target as HTMLElement | null
+        if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return
+        e.preventDefault()
+      }}
+    >
       {phase === 'ready' && textures && engine && (
         <div
-          className="absolute inset-0 cursor-grab touch-none active:cursor-grabbing"
+          className="absolute inset-0 cursor-grab select-none touch-none active:cursor-grabbing"
+          style={{ touchAction: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerEnd}
           onPointerCancel={onPointerEnd}
+          onContextMenu={(e) => e.preventDefault()}
           onWheel={onWheel}
         >
           <Canvas

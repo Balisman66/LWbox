@@ -119,9 +119,9 @@ interface SmokeSeed {
 }
 
 // Posicion de la punta encendida en el espacio del grupo de la cabeza
-// (cigarro anclado en la comisura [0.22, -0.26, 0.69] con inclinacion diagonal bad boy)
-const MOUTH_ANCHOR: [number, number, number] = [0.22, -0.26, 0.69]
-const CIG_ROT: [number, number, number] = [0.22, 0.38, 0]
+// (cigarro anclado justo en la comisura de la boca [0.16, -0.44, 0.69])
+const MOUTH_ANCHOR: [number, number, number] = [0.16, -0.44, 0.69]
+const CIG_ROT: [number, number, number] = [0.16, 0.34, 0]
 const CIG_LEN = 0.94
 
 function computeTipLocal(): [number, number, number] {

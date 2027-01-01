@@ -1,10 +1,30 @@
 // Efectos de sonido sintetizados con Web Audio (sin archivos externos)
+// Recuperacion automatica ante estados suspended, interrupted o closed (iOS Safari / movil / escritorio).
 let ctx: AudioContext | null = null
+let silentUnlocked = false
+let listenersInstalled = false
 
-function audio(): AudioContext | null {
+function setPlaybackAudioSession() {
+  try {
+    const nav = navigator as unknown as { audioSession?: { type?: string } }
+    if (nav.audioSession && nav.audioSession.type !== 'playback') {
+      nav.audioSession.type = 'playback'
+    }
+  } catch {
+    // No soportado en todos los navegadores
+  }
+}
+
+function getContext(): AudioContext | null {
   if (typeof window === 'undefined') return null
+  if (ctx && ctx.state === 'closed') {
+    ctx = null
+    silentUnlocked = false
+  }
   if (!ctx) {
-    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    const Ctor =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
     if (!Ctor) return null
     try {
       ctx = new Ctor()
@@ -12,29 +32,105 @@ function audio(): AudioContext | null {
       return null
     }
   }
-  if (ctx.state === 'suspended') void ctx.resume()
   return ctx
 }
 
+function kickSilentBuffer(ac: AudioContext) {
+  if (silentUnlocked) return
+  try {
+    const buf = ac.createBuffer(1, 1, ac.sampleRate || 22050)
+    const src = ac.createBufferSource()
+    src.buffer = buf
+    src.connect(ac.destination)
+    src.start(0)
+    silentUnlocked = true
+  } catch {
+    // Intentar nuevamente en el siguiente gesto del usuario
+  }
+}
+
+function ensureAudio(): AudioContext | null {
+  installAutoUnlockListeners()
+  setPlaybackAudioSession()
+  const ac = getContext()
+  if (!ac) return null
+  if (ac.state === 'suspended' || (ac.state as string) === 'interrupted') {
+    try {
+      void ac.resume().then(() => kickSilentBuffer(ac)).catch(() => {})
+    } catch {
+      // Silenciar rechazo fuera de gesto
+    }
+  } else if (ac.state === 'running') {
+    kickSilentBuffer(ac)
+  }
+  return ac
+}
+
+function installAutoUnlockListeners() {
+  if (listenersInstalled || typeof window === 'undefined') return
+  listenersInstalled = true
+
+  const wake = () => {
+    setPlaybackAudioSession()
+    const ac = getContext()
+    if (!ac) return
+    if (ac.state === 'suspended' || (ac.state as string) === 'interrupted') {
+      try {
+        void ac.resume().then(() => kickSilentBuffer(ac)).catch(() => {})
+      } catch {}
+    } else if (ac.state === 'running') {
+      kickSilentBuffer(ac)
+    }
+  }
+
+  window.addEventListener('pointerdown', wake, { passive: true, capture: true })
+  window.addEventListener('touchstart', wake, { passive: true, capture: true })
+  window.addEventListener('touchend', wake, { passive: true, capture: true })
+  window.addEventListener('keydown', wake, { passive: true, capture: true })
+  window.addEventListener('focus', wake, { passive: true })
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) wake()
+  })
+}
+
 function tone(freq: number, start: number, dur: number, type: OscillatorType, gain: number, endFreq?: number) {
-  const ac = audio()
-  if (!ac) return
-  const t0 = ac.currentTime + start
-  const osc = ac.createOscillator()
-  const amp = ac.createGain()
-  osc.type = type
-  osc.frequency.setValueAtTime(freq, t0)
-  if (endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), t0 + dur)
-  amp.gain.setValueAtTime(0.0001, t0)
-  amp.gain.exponentialRampToValueAtTime(gain, t0 + 0.012)
-  amp.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
-  osc.connect(amp).connect(ac.destination)
-  osc.start(t0)
-  osc.stop(t0 + dur + 0.03)
+  const ac = ensureAudio()
+  if (!ac || ac.state === 'closed') return
+
+  const play = () => {
+    try {
+      const t0 = ac.currentTime + start
+      const osc = ac.createOscillator()
+      const amp = ac.createGain()
+      osc.type = type
+      osc.frequency.setValueAtTime(freq, t0)
+      if (endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), t0 + dur)
+      amp.gain.setValueAtTime(0.0001, t0)
+      amp.gain.exponentialRampToValueAtTime(gain, t0 + 0.012)
+      amp.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
+      osc.connect(amp).connect(ac.destination)
+      osc.start(t0)
+      osc.stop(t0 + dur + 0.03)
+    } catch {
+      // Nunca interrumpir el juego si Web Audio falla momentaneamente
+    }
+  }
+
+  if (ac.state === 'running') {
+    play()
+  } else {
+    void ac
+      .resume()
+      .then(() => {
+        kickSilentBuffer(ac)
+        if (ac.state === 'running') play()
+      })
+      .catch(() => {})
+  }
 }
 
 export function unlockAudio() {
-  audio()
+  ensureAudio()
 }
 
 export function playSfx(name: string) {
@@ -118,6 +214,10 @@ export function playSfx(name: string) {
       break
     case 'emote':
       tone(560, 0, 0.06, 'sine', 0.08, 840)
+      break
+    case 'splash':
+      tone(240, 0, 0.14, 'sine', 0.045, 520)
+      tone(520, 0.04, 0.18, 'triangle', 0.025, 190)
       break
     default:
       break
