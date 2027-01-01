@@ -80,11 +80,52 @@ interface Blob {
   amp: number
 }
 
+export interface TreeSite {
+  x: number
+  y: number
+  z: number
+  seed: number
+  isIsland: boolean
+}
+
 interface TreeBuild {
   trunks: { x: number; y: number; z: number; h: number; r: number }[]
   blobs: Blob[]
   bushes: Blob[]
   rocks: { x: number; y: number; z: number; sx: number; sy: number; sz: number; color: string }[]
+}
+
+export function getTreeSites(): TreeSite[] {
+  const r = rng(20261228)
+  const out: TreeSite[] = []
+  const sites: { x: number; y: number; z: number; trees: number; sx: number; sz: number; decor: boolean }[] = []
+  for (const isl of ISLANDS) sites.push({ x: isl.x, y: isl.top, z: isl.z, trees: isl.trees, sx: isl.sx, sz: isl.sz, decor: true })
+  const allGroundTrees = [...GROUND_TREES, ...generateExtraBaseplateTrees()]
+  for (const [x, y, z] of allGroundTrees) sites.push({ x, y, z, trees: 1, sx: 0, sz: 0, decor: false })
+
+  let idx = 0
+  for (const site of sites) {
+    const placed: [number, number][] = []
+    for (let t = 0; t < site.trees; t++) {
+      let x = site.x
+      let z = site.z
+      if (site.decor) {
+        for (let tries = 0; tries < 24; tries++) {
+          const px = site.x + (r() - 0.5) * (site.sx - 4.5)
+          const pz = site.z + (r() - 0.5) * (site.sz - 4.5)
+          if (placed.every(([qx, qz]) => Math.hypot(qx - px, qz - pz) > 3.4)) {
+            x = px
+            z = pz
+            break
+          }
+        }
+        placed.push([x, z])
+      }
+      out.push({ x, y: site.y, z, seed: idx * 7919 + 131, isIsland: site.decor })
+      idx++
+    }
+  }
+  return out
 }
 
 function build(): TreeBuild {
@@ -323,11 +364,13 @@ export function Trees({ theme = 'default' }: { theme?: TreesTheme }) {
     }
   })
 
+  const showDefault = theme === 'default'
+
   return (
     <group>
-      <instancedMesh ref={trunks} args={[geo.trunk, geo.trunkMat, data.trunks.length]} castShadow receiveShadow />
-      <instancedMesh ref={leaves} args={[geo.leaf, geo.leafMat, data.blobs.length]} castShadow receiveShadow />
-      <instancedMesh ref={bushes} args={[geo.leaf, geo.leafMat, data.bushes.length]} castShadow receiveShadow />
+      <instancedMesh ref={trunks} args={[geo.trunk, geo.trunkMat, data.trunks.length]} castShadow receiveShadow visible={showDefault} />
+      <instancedMesh ref={leaves} args={[geo.leaf, geo.leafMat, data.blobs.length]} castShadow receiveShadow visible={showDefault} />
+      <instancedMesh ref={bushes} args={[geo.leaf, geo.leafMat, data.bushes.length]} castShadow receiveShadow visible={showDefault} />
       <instancedMesh ref={rocks} args={[geo.rock, geo.rockMat, data.rocks.length]} castShadow receiveShadow />
     </group>
   )
