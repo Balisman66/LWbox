@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { GameEngine } from '@/lib/game/engine'
@@ -21,9 +21,9 @@ export function parseWeatherCommandAlert(message: string): WeatherMode | null {
 const MATRIX_CHARS =
   'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ$+-*=%@#<>'
 
-const RAIN_COUNT = 900
-const SNOW_COUNT = 680
-const STAR_COUNT = 520
+const RAIN_COUNT = 600
+const SNOW_COUNT = 460
+const STAR_COUNT = 460
 
 const dummy = new THREE.Object3D()
 
@@ -32,15 +32,15 @@ function rand(seed: number): number {
   return x - Math.floor(x)
 }
 
-function RainEffect({ engine }: { engine: GameEngine }) {
+function RainEffect({ engine, active }: { engine: GameEngine; active: boolean }) {
   const meshRef = useRef<THREE.InstancedMesh>(null)
   const drops = useMemo(() => {
     const arr: { ox: number; y: number; oz: number; speed: number; len: number }[] = []
     for (let i = 0; i < RAIN_COUNT; i++) {
       arr.push({
-        ox: (rand(i * 3.1 + 1) - 0.5) * 96,
-        y: rand(i * 7.3 + 2) * 58,
-        oz: (rand(i * 11.7 + 3) - 0.5) * 96,
+        ox: (rand(i * 3.1 + 1) - 0.5) * 92,
+        y: rand(i * 7.3 + 2) * 56,
+        oz: (rand(i * 11.7 + 3) - 0.5) * 92,
         speed: 62 + rand(i * 5.9 + 4) * 30,
         len: 2.1 + rand(i * 2.3 + 5) * 1.9,
       })
@@ -69,18 +69,20 @@ function RainEffect({ engine }: { engine: GameEngine }) {
   }, [geo, mat])
 
   useFrame((_, rawDt) => {
+    if (!active) return
     const dt = Math.min(rawDt, 0.05)
     const mesh = meshRef.current
     if (!mesh) return
     const px = engine.pos.x
     const py = engine.pos.y
     const pz = engine.pos.z
+    const baseY = Math.max(-4, py - 10)
 
     for (let i = 0; i < RAIN_COUNT; i++) {
       const d = drops[i]
       d.y -= d.speed * dt
-      if (d.y < -8) d.y += 66
-      dummy.position.set(px + d.ox, Math.max(-4, py - 10) + d.y, pz + d.oz)
+      if (d.y < -8) d.y += 64
+      dummy.position.set(px + d.ox, baseY + d.y, pz + d.oz)
       dummy.rotation.set(0.08, 0, 0.1)
       dummy.scale.set(1, d.len, 1)
       dummy.updateMatrix()
@@ -89,10 +91,10 @@ function RainEffect({ engine }: { engine: GameEngine }) {
     mesh.instanceMatrix.needsUpdate = true
   })
 
-  return <instancedMesh ref={meshRef} args={[geo, mat, RAIN_COUNT]} frustumCulled={false} />
+  return <instancedMesh ref={meshRef} args={[geo, mat, RAIN_COUNT]} frustumCulled={false} visible={active} />
 }
 
-function SnowEffect({ engine }: { engine: GameEngine }) {
+function SnowEffect({ engine, active }: { engine: GameEngine; active: boolean }) {
   const meshRef = useRef<THREE.InstancedMesh>(null)
   const flakes = useMemo(() => {
     const arr: {
@@ -106,9 +108,9 @@ function SnowEffect({ engine }: { engine: GameEngine }) {
     }[] = []
     for (let i = 0; i < SNOW_COUNT; i++) {
       arr.push({
-        ox: (rand(i * 4.3 + 11) - 0.5) * 92,
+        ox: (rand(i * 4.3 + 11) - 0.5) * 90,
         y: rand(i * 8.1 + 12) * 52,
-        oz: (rand(i * 12.9 + 13) - 0.5) * 92,
+        oz: (rand(i * 12.9 + 13) - 0.5) * 90,
         speed: 4.5 + rand(i * 6.7 + 14) * 5.2,
         size: 0.18 + rand(i * 3.7 + 15) * 0.24,
         phase: rand(i * 9.5 + 16) * Math.PI * 2,
@@ -139,6 +141,7 @@ function SnowEffect({ engine }: { engine: GameEngine }) {
   }, [geo, mat])
 
   useFrame((_, rawDt) => {
+    if (!active) return
     const dt = Math.min(rawDt, 0.05)
     const mesh = meshRef.current
     if (!mesh) return
@@ -146,6 +149,7 @@ function SnowEffect({ engine }: { engine: GameEngine }) {
     const py = engine.pos.y
     const pz = engine.pos.z
     const clock = engine.clock
+    const baseY = Math.max(-4, py - 8)
 
     for (let i = 0; i < SNOW_COUNT; i++) {
       const f = flakes[i]
@@ -153,7 +157,7 @@ function SnowEffect({ engine }: { engine: GameEngine }) {
       if (f.y < -6) f.y += 58
       const wx = Math.sin(clock * 1.15 + f.phase) * f.sway
       const wz = Math.cos(clock * 0.85 + f.phase * 1.3) * f.sway
-      dummy.position.set(px + f.ox + wx, Math.max(-4, py - 8) + f.y, pz + f.oz + wz)
+      dummy.position.set(px + f.ox + wx, baseY + f.y, pz + f.oz + wz)
       dummy.rotation.set(clock * 0.7 + f.phase, clock * 0.9, 0)
       dummy.scale.setScalar(f.size)
       dummy.updateMatrix()
@@ -162,10 +166,10 @@ function SnowEffect({ engine }: { engine: GameEngine }) {
     mesh.instanceMatrix.needsUpdate = true
   })
 
-  return <instancedMesh ref={meshRef} args={[geo, mat, SNOW_COUNT]} frustumCulled={false} />
+  return <instancedMesh ref={meshRef} args={[geo, mat, SNOW_COUNT]} frustumCulled={false} visible={active} />
 }
 
-function NightSky({ engine }: { engine: GameEngine }) {
+function NightSky({ engine, active }: { engine: GameEngine; active: boolean }) {
   const groupRef = useRef<THREE.Group>(null)
   const starsMatRef = useRef<THREE.PointsMaterial>(null)
 
@@ -191,6 +195,7 @@ function NightSky({ engine }: { engine: GameEngine }) {
   }, [starsGeo])
 
   useFrame((state) => {
+    if (!active) return
     if (groupRef.current) {
       groupRef.current.position.set(engine.pos.x, Math.max(0, engine.pos.y * 0.15), engine.pos.z)
     }
@@ -200,7 +205,7 @@ function NightSky({ engine }: { engine: GameEngine }) {
   })
 
   return (
-    <group ref={groupRef}>
+    <group ref={groupRef} visible={active}>
       <points geometry={starsGeo} frustumCulled={false}>
         <pointsMaterial
           ref={starsMatRef}
@@ -214,33 +219,35 @@ function NightSky({ engine }: { engine: GameEngine }) {
       </points>
       {/* Glowing full moon */}
       <mesh position={[-95, 132, -165]}>
-        <sphereGeometry args={[14, 24, 24]} />
+        <sphereGeometry args={[14, 20, 20]} />
         <meshBasicMaterial color="#f5f8ff" fog={false} />
       </mesh>
       <mesh position={[-95, 132, -165]}>
-        <sphereGeometry args={[21, 20, 20]} />
+        <sphereGeometry args={[21, 16, 16]} />
         <meshBasicMaterial color="#9ec5ff" transparent opacity={0.14} depthWrite={false} fog={false} />
       </mesh>
     </group>
   )
 }
 
-function MatrixRainEffect({ engine }: { engine: GameEngine }) {
+function MatrixRainEffect({ engine, active }: { engine: GameEngine; active: boolean }) {
   const groupRef = useRef<THREE.Group>(null)
   const accumRef = useRef(0)
 
   const state = useMemo(() => {
-    const size = 1024
-    const fontSize = 18
+    // 512x512 en lugar de 1024x1024: 4x mas rapido en CPU y subida GPU en movil/iOS
+    const size = 512
+    const fontSize = 14
     const cols = Math.floor(size / fontSize)
+    const rows = size / fontSize
     const canvas = document.createElement('canvas')
     canvas.width = size
     canvas.height = size
     const ctx = canvas.getContext('2d')!
     ctx.clearRect(0, 0, size, size)
 
-    const drops = Array.from({ length: cols }, (_, i) => Math.floor(rand(i * 4.7 + 31) * (size / fontSize)))
-    const speeds = Array.from({ length: cols }, (_, i) => 0.65 + rand(i * 9.3 + 32) * 1.2)
+    const drops = Array.from({ length: cols }, (_, i) => Math.floor(rand(i * 4.7 + 31) * rows))
+    const speeds = Array.from({ length: cols }, (_, i) => 0.65 + rand(i * 9.3 + 32) * 1.15)
     const lastChars = Array.from({ length: cols }, () => '0')
 
     const texture = new THREE.CanvasTexture(canvas)
@@ -250,25 +257,24 @@ function MatrixRainEffect({ engine }: { engine: GameEngine }) {
     texture.minFilter = THREE.LinearFilter
     texture.magFilter = THREE.LinearFilter
 
-    // Seed initial streaks so Matrix looks alive on frame 1
+    // Pre-siembra rapida para arrancar vivo desde el frame 1 sin trabar
     ctx.font = `bold ${fontSize}px monospace`
     ctx.textBaseline = 'top'
-    for (let step = 0; step < 34; step++) {
+    for (let step = 0; step < 18; step++) {
       ctx.globalCompositeOperation = 'destination-out'
-      ctx.fillStyle = 'rgba(0,0,0,0.085)'
+      ctx.fillStyle = 'rgba(0,0,0,0.11)'
       ctx.fillRect(0, 0, size, size)
       ctx.globalCompositeOperation = 'source-over'
       for (let c = 0; c < cols; c++) {
-        const yPx = (drops[c] % (size / fontSize)) * fontSize
-        const prev = lastChars[c]
+        const yPx = (Math.floor(drops[c]) % Math.floor(rows)) * fontSize
         ctx.fillStyle = '#00ff41'
-        ctx.fillText(prev, c * fontSize, (yPx - fontSize + size) % size)
+        ctx.fillText(lastChars[c], c * fontSize, (yPx - fontSize + size) % size)
         const ch = MATRIX_CHARS[Math.floor(Math.random() * MATRIX_CHARS.length)]
         lastChars[c] = ch
         ctx.fillStyle = '#dcffe6'
         ctx.fillText(ch, c * fontSize, yPx)
         drops[c] += speeds[c]
-        if (yPx > size - fontSize && Math.random() > 0.92) drops[c] = 0
+        if (yPx > size - fontSize && Math.random() > 0.9) drops[c] = 0
       }
     }
     texture.needsUpdate = true
@@ -301,14 +307,15 @@ function MatrixRainEffect({ engine }: { engine: GameEngine }) {
       fog: false,
     })
 
-    const cylNear = new THREE.CylinderGeometry(24, 24, 72, 28, 1, true)
-    const cylMid = new THREE.CylinderGeometry(52, 52, 108, 32, 1, true)
-    const cylFar = new THREE.CylinderGeometry(108, 108, 165, 36, 1, true)
+    const cylNear = new THREE.CylinderGeometry(24, 24, 72, 24, 1, true)
+    const cylMid = new THREE.CylinderGeometry(52, 52, 108, 28, 1, true)
+    const cylFar = new THREE.CylinderGeometry(108, 108, 165, 32, 1, true)
 
     return {
       size,
       fontSize,
       cols,
+      rows: Math.floor(rows),
       ctx,
       drops,
       speeds,
@@ -336,21 +343,20 @@ function MatrixRainEffect({ engine }: { engine: GameEngine }) {
   }, [state])
 
   useFrame((_, rawDt) => {
+    if (!active) return
     const dt = Math.min(rawDt, 0.05)
     if (groupRef.current) {
       groupRef.current.position.set(engine.pos.x, engine.pos.y + 12, engine.pos.z)
     }
 
     accumRef.current += dt
-    if (accumRef.current < 0.048) return
+    if (accumRef.current < 0.066) return
     accumRef.current = 0
 
-    const { size, fontSize, cols, ctx, drops, speeds, lastChars, texture } = state
-    const rows = size / fontSize
+    const { size, fontSize, cols, rows, ctx, drops, speeds, lastChars, texture } = state
 
-    // Fade old characters smoothly to pure transparency so the 3D world remains visible
     ctx.globalCompositeOperation = 'destination-out'
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.11)'
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.12)'
     ctx.fillRect(0, 0, size, size)
 
     ctx.globalCompositeOperation = 'source-over'
@@ -362,20 +368,18 @@ function MatrixRainEffect({ engine }: { engine: GameEngine }) {
       const yPx = Math.floor(yIdx) * fontSize
       const prevY = (Math.floor(yIdx - 1 + rows) % rows) * fontSize
 
-      // Previous glyph turns classic neon Matrix green (and occasionally mutates!)
-      const trailChar = Math.random() > 0.7 ? MATRIX_CHARS[Math.floor(Math.random() * MATRIX_CHARS.length)] : lastChars[c]
+      const trailChar =
+        Math.random() > 0.7 ? MATRIX_CHARS[Math.floor(Math.random() * MATRIX_CHARS.length)] : lastChars[c]
       ctx.fillStyle = Math.random() > 0.85 ? '#4ade80' : '#00e639'
       ctx.fillText(trailChar, c * fontSize, prevY)
 
-      // Randomly mutate one extra glowing character higher in the trail
-      if (Math.random() > 0.65) {
+      if (Math.random() > 0.72) {
         const mutY = Math.floor(Math.random() * rows) * fontSize
         const mutChar = MATRIX_CHARS[Math.floor(Math.random() * MATRIX_CHARS.length)]
         ctx.fillStyle = '#00c933'
         ctx.fillText(mutChar, c * fontSize, mutY)
       }
 
-      // Bright white-green leading head character
       const ch = MATRIX_CHARS[Math.floor(Math.random() * MATRIX_CHARS.length)]
       lastChars[c] = ch
       ctx.fillStyle = '#ecfff0'
@@ -384,7 +388,7 @@ function MatrixRainEffect({ engine }: { engine: GameEngine }) {
       drops[c] += speeds[c]
       if (yIdx > rows - 1 && Math.random() > 0.86) {
         drops[c] = 0
-        speeds[c] = 0.6 + Math.random() * 1.25
+        speeds[c] = 0.6 + Math.random() * 1.2
       }
     }
 
@@ -392,7 +396,7 @@ function MatrixRainEffect({ engine }: { engine: GameEngine }) {
   })
 
   return (
-    <group ref={groupRef}>
+    <group ref={groupRef} visible={active}>
       <mesh geometry={state.cylNear} material={state.matNear} frustumCulled={false} />
       <mesh geometry={state.cylMid} material={state.matMid} rotation={[0, 1.1, 0]} frustumCulled={false} />
       <mesh geometry={state.cylFar} material={state.matFar} rotation={[0, 2.3, 0]} frustumCulled={false} />
@@ -415,6 +419,21 @@ export function WeatherSystem({
 }) {
   const { scene } = useThree()
 
+  // Montar perezosamente cada efecto una sola vez y reutilizarlo con visible={...}
+  // Evita recomputar buffers y texturas canvas cada vez que el jugador cambia de clima.
+  const [seenModes, setSeenModes] = useState<Record<string, boolean>>(() => ({
+    rain: mode === 'rain',
+    snow: mode === 'snow',
+    matrix: mode === 'matrix',
+    night: mode === 'night',
+  }))
+
+  useEffect(() => {
+    if (mode !== 'day' && !seenModes[mode]) {
+      setSeenModes((prev) => ({ ...prev, [mode]: true }))
+    }
+  }, [mode, seenModes])
+
   const colorTargets = useMemo(
     () => ({
       rainBg: new THREE.Color('#4a5f75'),
@@ -434,11 +453,27 @@ export function WeatherSystem({
     const hemi = hemiRef.current
     const dl = dirLightRef.current
 
+    // CRITICO: mantener SIEMPRE scene.environment = daySky y ajustar solo environmentIntensity.
+    // Cambiar scene.environment entre textura y null obliga a Three.js a recompilar TODOS los shaders
+    // de la escena, provocando un congelamiento de varios segundos en /matrix y /night.
+    if (scene.environment !== daySky) {
+      scene.environment = daySky
+    }
+
+    const applyFog = (color: THREE.Color, near: number, far: number) => {
+      if (scene.fog instanceof THREE.Fog) {
+        scene.fog.color.copy(color)
+        scene.fog.near = near
+        scene.fog.far = far
+      } else {
+        scene.fog = new THREE.Fog(color.clone(), near, far)
+      }
+    }
+
     if (mode === 'day') {
       scene.background = daySky
-      scene.environment = daySky
       scene.environmentIntensity = 0.9
-      scene.fog = new THREE.Fog(colorTargets.dayFog, 165, 520)
+      applyFog(colorTargets.dayFog, 165, 520)
       if (hemi) {
         hemi.color.set('#eaf6ff')
         hemi.groundColor.set('#7d8f74')
@@ -453,9 +488,8 @@ export function WeatherSystem({
 
     if (mode === 'rain') {
       scene.background = colorTargets.rainBg
-      scene.environment = daySky
       scene.environmentIntensity = 0.35
-      scene.fog = new THREE.Fog(colorTargets.rainFog, 65, 290)
+      applyFog(colorTargets.rainFog, 65, 290)
       if (hemi) {
         hemi.color.set('#9ab4cc')
         hemi.groundColor.set('#44535c')
@@ -470,9 +504,8 @@ export function WeatherSystem({
 
     if (mode === 'snow') {
       scene.background = colorTargets.snowBg
-      scene.environment = daySky
       scene.environmentIntensity = 0.65
-      scene.fog = new THREE.Fog(colorTargets.snowFog, 70, 300)
+      applyFog(colorTargets.snowFog, 70, 300)
       if (hemi) {
         hemi.color.set('#f0f7ff')
         hemi.groundColor.set('#9cb2c4')
@@ -487,9 +520,8 @@ export function WeatherSystem({
 
     if (mode === 'matrix') {
       scene.background = colorTargets.matrixBg
-      scene.environment = null
-      scene.environmentIntensity = 0.2
-      scene.fog = new THREE.Fog(colorTargets.matrixFog, 55, 260)
+      scene.environmentIntensity = 0.08
+      applyFog(colorTargets.matrixFog, 55, 260)
       if (hemi) {
         hemi.color.set('#4ade80')
         hemi.groundColor.set('#052e16')
@@ -504,9 +536,8 @@ export function WeatherSystem({
 
     // night
     scene.background = colorTargets.nightBg
-    scene.environment = null
-    scene.environmentIntensity = 0.18
-    scene.fog = new THREE.Fog(colorTargets.nightFog, 80, 320)
+    scene.environmentIntensity = 0.06
+    applyFog(colorTargets.nightFog, 80, 320)
     if (hemi) {
       hemi.color.set('#385794')
       hemi.groundColor.set('#0f1b33')
@@ -518,9 +549,12 @@ export function WeatherSystem({
     }
   }, [mode, scene, daySky, hemiRef, dirLightRef, colorTargets])
 
-  if (mode === 'rain') return <RainEffect engine={engine} />
-  if (mode === 'snow') return <SnowEffect engine={engine} />
-  if (mode === 'matrix') return <MatrixRainEffect engine={engine} />
-  if (mode === 'night') return <NightSky engine={engine} />
-  return null
+  return (
+    <>
+      {seenModes.rain && <RainEffect engine={engine} active={mode === 'rain'} />}
+      {seenModes.snow && <SnowEffect engine={engine} active={mode === 'snow'} />}
+      {seenModes.matrix && <MatrixRainEffect engine={engine} active={mode === 'matrix'} />}
+      {seenModes.night && <NightSky engine={engine} active={mode === 'night'} />}
+    </>
+  )
 }

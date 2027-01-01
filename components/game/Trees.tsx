@@ -273,25 +273,23 @@ export function Trees({ theme = 'default' }: { theme?: TreesTheme }) {
   const dummy = useMemo(() => new THREE.Object3D(), [])
   const color = useMemo(() => new THREE.Color(), [])
 
-  // Actualiza colores de troncos, copas y arbustos en vivo al alternar Default <-> Sakura
+  // Actualiza colores solo cuando los arboles por defecto estan activos (sin recompilar shaders)
   useEffect(() => {
     const isSakura = theme === 'sakura'
     geo.trunkMat.color.set(isSakura ? '#4e2a29' : '#7a4f2c')
-    geo.trunkMat.needsUpdate = true
+    if (isSakura) return
 
     const lm = leaves.current
     if (lm) {
       data.blobs.forEach((b, i) => {
-        const pal = isSakura ? SAKURA_COLORS[i % SAKURA_COLORS.length] : b.color
-        lm.setColorAt(i, color.set(pal))
+        lm.setColorAt(i, color.set(b.color))
       })
       if (lm.instanceColor) lm.instanceColor.needsUpdate = true
     }
     const bm = bushes.current
     if (bm) {
       data.bushes.forEach((b, i) => {
-        const pal = isSakura ? SAKURA_BUSH_COLORS[i % SAKURA_BUSH_COLORS.length] : b.color
-        bm.setColorAt(i, color.set(pal).multiplyScalar(isSakura ? 0.96 : 0.92))
+        bm.setColorAt(i, color.set(b.color).multiplyScalar(0.92))
       })
       if (bm.instanceColor) bm.instanceColor.needsUpdate = true
     }
@@ -345,7 +343,8 @@ export function Trees({ theme = 'default' }: { theme?: TreesTheme }) {
       }
     }
 
-    // las copas se mecen con el viento
+    // las copas se mecen con el viento (pausar por completo si el tema sakura las oculta)
+    if (theme !== 'default') return
     const lm = leaves.current
     if (lm) {
       const t = state.clock.elapsedTime

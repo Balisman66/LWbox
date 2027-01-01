@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useMemo, useRef } from 'react'
-import { useFrame, useLoader } from '@react-three/fiber'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { loadCachedTexture } from '@/lib/game/glbCache'
 import { getTreeSites, type TreeSite } from './Trees'
 
 const BARK_DIFFUSE_URL = '/roblox/textures/sakura-barkcolor.png'
@@ -29,7 +30,6 @@ function normalizeForMerge(g: THREE.BufferGeometry): THREE.BufferGeometry {
   if (!nonIdx.attributes.uv) {
     nonIdx.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2))
   }
-  // Conservar solo atributos compatibles para evitar fallos en mergeGeometries
   for (const key of Object.keys(nonIdx.attributes)) {
     if (key !== 'position' && key !== 'normal' && key !== 'uv') {
       nonIdx.deleteAttribute(key)
@@ -39,7 +39,6 @@ function normalizeForMerge(g: THREE.BufferGeometry): THREE.BufferGeometry {
   return nonIdx
 }
 
-// Crea una rama organica con grosor ahusado (de base gruesa a punta fina) a lo largo de una curva 3D
 function makeTaperedBranch(
   points: THREE.Vector3[],
   rStart: number,
@@ -68,7 +67,6 @@ function makeTaperedBranch(
   return normalizeForMerge(g)
 }
 
-// Genera una tarjeta transparente de racimo de flores de cerezo realistas (5 petalos, centros rosados y capullos)
 function createBlossomSprayTexture(variant: 0 | 1 | 2): THREE.CanvasTexture {
   const size = 256
   const c = document.createElement('canvas')
@@ -79,13 +77,12 @@ function createBlossomSprayTexture(variant: 0 | 1 | 2): THREE.CanvasTexture {
 
   const r = rng(variant === 0 ? 4411 : variant === 1 ? 8823 : 1937)
   const palettes = [
-    ['#ffd1e4', '#ffa8cd', '#ff80b5', '#fff2f7', '#e85d99'], // Clasico rosa suave
-    ['#ffe6f0', '#ffc2dd', '#fff5f9', '#ffa6cc', '#f071a8'], // Sauce lloron / perla
-    ['#ffb3d4', '#ff7fb8', '#ffe3ef', '#f55c9e', '#fff8fb'], // Magenta intenso primaveral
+    ['#ffd1e4', '#ffa8cd', '#ff80b5', '#fff2f7', '#e85d99'],
+    ['#ffe6f0', '#ffc2dd', '#fff5f9', '#ffa6cc', '#f071a8'],
+    ['#ffb3d4', '#ff7fb8', '#ffe3ef', '#f55c9e', '#fff8fb'],
   ]
   const pal = palettes[variant]
 
-  // Ramitas oscuras finas detras de las flores
   g.strokeStyle = 'rgba(72, 42, 40, 0.85)'
   g.lineCap = 'round'
   for (let i = 0; i < 6; i++) {
@@ -102,7 +99,6 @@ function createBlossomSprayTexture(variant: 0 | 1 | 2): THREE.CanvasTexture {
     g.stroke()
   }
 
-  // Dibujar flor sakura de 5 petalos con muesca sutil
   const drawFlower = (cx: number, cy: number, rad: number, rot: number, color: string, centerCol: string) => {
     g.save()
     g.translate(cx, cy)
@@ -125,7 +121,6 @@ function createBlossomSprayTexture(variant: 0 | 1 | 2): THREE.CanvasTexture {
       g.fill()
       g.restore()
     }
-    // Estambres rosados/dorados
     g.fillStyle = '#d93878'
     g.beginPath()
     g.arc(0, 0, rad * 0.18, 0, Math.PI * 2)
@@ -140,27 +135,25 @@ function createBlossomSprayTexture(variant: 0 | 1 | 2): THREE.CanvasTexture {
     g.restore()
   }
 
-  // Capa frondosa interior (sombra rosada suave para volumen)
   for (let i = 0; i < 20; i++) {
     const a = r() * Math.PI * 2
     const d = Math.pow(r(), 0.72) * 86
-    const fx = 128 + Math.cos(a) * d
-    const fy = 128 + Math.sin(a) * d
-    const rad = 16 + r() * 14
-    drawFlower(fx, fy, rad, r() * Math.PI * 2, pal[1], pal[4])
+    drawFlower(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, 16 + r() * 14, r() * Math.PI * 2, pal[1], pal[4])
   }
 
-  // Capa brillante exterior de flores sakura definidas
   for (let i = 0; i < 18; i++) {
     const a = r() * Math.PI * 2
     const d = Math.pow(r(), 0.65) * 92
-    const fx = 128 + Math.cos(a) * d
-    const fy = 128 + Math.sin(a) * d
-    const rad = 15 + r() * 14
-    drawFlower(fx, fy, rad, r() * Math.PI * 2, pal[Math.floor(r() * 4)], pal[4])
+    drawFlower(
+      128 + Math.cos(a) * d,
+      128 + Math.sin(a) * d,
+      15 + r() * 14,
+      r() * Math.PI * 2,
+      pal[Math.floor(r() * 4)],
+      pal[4],
+    )
   }
 
-  // Hojitas tiernas verdes muy puntuales como un cerezo real
   g.fillStyle = '#73ab58'
   for (let i = 0; i < 4; i++) {
     const a = r() * Math.PI * 2
@@ -181,7 +174,6 @@ function createBlossomSprayTexture(variant: 0 | 1 | 2): THREE.CanvasTexture {
   return tex
 }
 
-// Crea una flor de varios planos cruzados curvos (no una esfera ni un cuadrado plano)
 function makeBlossomCluster(
   center: THREE.Vector3,
   radius: number,
@@ -195,12 +187,11 @@ function makeBlossomCluster(
     const w = radius * (droop > 0 ? 1.05 : 1.38)
     const h = radius * (droop > 0 ? 1.75 : 1.24)
     const p = new THREE.PlaneGeometry(w, h, 2, 2)
-    // Ligero abombado para que cada tarjeta capte luz suavemente desde todos los angulos
     const pos = p.attributes.position as THREE.BufferAttribute
     for (let k = 0; k < pos.count; k++) {
       const px = pos.getX(k)
       const py = pos.getY(k)
-      const bend = -(px * px + py * py) * (droop > 0 ? 0.14 : 0.22) / Math.max(0.5, radius)
+      const bend = (-(px * px + py * py) * (droop > 0 ? 0.14 : 0.22)) / Math.max(0.5, radius)
       pos.setZ(k, bend)
     }
     p.computeVertexNormals()
@@ -228,13 +219,22 @@ interface SakuraArchetype {
   texVariant: 0 | 1 | 2
 }
 
-// 4 arquetipos REALES distintos de arbol Sakura con troncos retorcidos, raices limpias (SIN tierra pelada) y ramas
+interface PrecomputedTreeInstance {
+  x: number
+  y: number
+  z: number
+  scale: number
+  yaw: number
+  tiltX: number
+  tiltZ: number
+  phase: number
+}
+
 function buildSakuraArchetype(type: 0 | 1 | 2 | 3): SakuraArchetype {
   const r = rng(1000 + type * 977)
   const woodParts: THREE.BufferGeometry[] = []
   const blossomParts: THREE.BufferGeometry[] = []
 
-  // Raices sutiles que bajan limpio al cesped sin tapar el suelo
   const rootCount = type === 2 ? 5 : 4
   for (let i = 0; i < rootCount; i++) {
     const a = (i / rootCount) * Math.PI * 2 + r() * 0.4
@@ -265,17 +265,26 @@ function buildSakuraArchetype(type: 0 | 1 | 2 | 3): SakuraArchetype {
   ) => {
     woodParts.push(makeTaperedBranch([origin, mid, tip], r0, r1, 6, 5))
     blossomParts.push(...makeBlossomCluster(tip, clusterRadius, Math.floor(r() * 99999), droop))
-    // Sub-ramita lateral para silueta natural
     const subDir = tip.clone().sub(mid).normalize()
     const side = new THREE.Vector3(-subDir.z, 0.4, subDir.x).normalize()
     const forkStart = mid.clone().lerp(tip, 0.55)
-    const forkTip = forkStart.clone().addScaledVector(side, 1.35 + r() * 0.85).add(new THREE.Vector3(0, droop > 0 ? -0.25 : 0.75 + r() * 0.5, 0))
-    woodParts.push(makeTaperedBranch([forkStart, forkStart.clone().lerp(forkTip, 0.5).add(new THREE.Vector3(0, 0.25, 0)), forkTip], r0 * 0.52, r1 * 0.7, 4, 4))
+    const forkTip = forkStart
+      .clone()
+      .addScaledVector(side, 1.35 + r() * 0.85)
+      .add(new THREE.Vector3(0, droop > 0 ? -0.25 : 0.75 + r() * 0.5, 0))
+    woodParts.push(
+      makeTaperedBranch(
+        [forkStart, forkStart.clone().lerp(forkTip, 0.5).add(new THREE.Vector3(0, 0.25, 0)), forkTip],
+        r0 * 0.52,
+        r1 * 0.7,
+        4,
+        4,
+      ),
+    )
     blossomParts.push(...makeBlossomCluster(forkTip, clusterRadius * 0.82, Math.floor(r() * 99999), droop))
   }
 
   if (type === 0) {
-    // 0: Sakura Clasico Extendido (copa ancha asimetrica y majestuosa)
     woodParts.push(
       makeTaperedBranch(
         [
@@ -290,18 +299,20 @@ function buildSakuraArchetype(type: 0 | 1 | 2 | 3): SakuraArchetype {
         7,
       ),
     )
-    const branches = 5
-    for (let i = 0; i < branches; i++) {
-      const a = (i / branches) * Math.PI * 2 + r() * 0.35
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + r() * 0.35
       const reach = 3.0 + r() * 1.15
       const origin = new THREE.Vector3(0, 3.1 + r() * 1.45, 0)
-      const mid = origin.clone().add(new THREE.Vector3(Math.cos(a) * reach * 0.55, 0.95 + r() * 0.35, Math.sin(a) * reach * 0.55))
-      const tip = origin.clone().add(new THREE.Vector3(Math.cos(a) * reach, 1.85 + r() * 0.85, Math.sin(a) * reach))
+      const mid = origin
+        .clone()
+        .add(new THREE.Vector3(Math.cos(a) * reach * 0.55, 0.95 + r() * 0.35, Math.sin(a) * reach * 0.55))
+      const tip = origin
+        .clone()
+        .add(new THREE.Vector3(Math.cos(a) * reach, 1.85 + r() * 0.85, Math.sin(a) * reach))
       addBranchWithBlossoms(origin, mid, tip, 0.23, 0.06, 2.05 + r() * 0.4)
     }
     blossomParts.push(...makeBlossomCluster(new THREE.Vector3(0.1, 6.2, 0.1), 2.35, 701))
   } else if (type === 1) {
-    // 1: Shidare-Zakura (Sakura Lloron con cortinas colgantes de flores)
     woodParts.push(
       makeTaperedBranch(
         [
@@ -321,26 +332,37 @@ function buildSakuraArchetype(type: 0 | 1 | 2 | 3): SakuraArchetype {
       const reach = 2.8 + r() * 1.0
       const origin = new THREE.Vector3(0.08, 4.5 + r() * 1.1, 0)
       const mid = origin.clone().add(new THREE.Vector3(Math.cos(a) * reach * 0.58, 1.05, Math.sin(a) * reach * 0.58))
-      const tip = origin.clone().add(new THREE.Vector3(Math.cos(a) * reach, -0.15 + r() * 0.5, Math.sin(a) * reach))
+      const tip = origin
+        .clone()
+        .add(new THREE.Vector3(Math.cos(a) * reach, -0.15 + r() * 0.5, Math.sin(a) * reach))
       addBranchWithBlossoms(origin, mid, tip, 0.2, 0.05, 1.9 + r() * 0.35, 1.35)
     }
     blossomParts.push(...makeBlossomCluster(new THREE.Vector3(0.1, 6.3, 0.1), 2.15, 702, 0.65))
   } else if (type === 2) {
-    // 2: Sakura Ancestral de Tronco Doble (elegante abertura en Y)
     const dirA = new THREE.Vector3(-0.7, 1, 0.35).normalize()
     const dirB = new THREE.Vector3(0.75, 1, -0.25).normalize()
     const forkTopA = new THREE.Vector3(-2.15, 4.85, 0.95)
     const forkTopB = new THREE.Vector3(2.35, 4.45, -0.85)
     woodParts.push(
       makeTaperedBranch(
-        [new THREE.Vector3(0, -0.15, 0), new THREE.Vector3(-0.5, 1.5, 0.15), new THREE.Vector3(-1.35, 3.25, 0.65), forkTopA],
+        [
+          new THREE.Vector3(0, -0.15, 0),
+          new THREE.Vector3(-0.5, 1.5, 0.15),
+          new THREE.Vector3(-1.35, 3.25, 0.65),
+          forkTopA,
+        ],
         0.48,
         0.18,
         8,
         7,
       ),
       makeTaperedBranch(
-        [new THREE.Vector3(0, -0.15, 0), new THREE.Vector3(0.45, 1.4, -0.15), new THREE.Vector3(1.5, 3.0, -0.55), forkTopB],
+        [
+          new THREE.Vector3(0, -0.15, 0),
+          new THREE.Vector3(0.45, 1.4, -0.15),
+          new THREE.Vector3(1.5, 3.0, -0.55),
+          forkTopB,
+        ],
         0.44,
         0.16,
         8,
@@ -351,13 +373,14 @@ function buildSakuraArchetype(type: 0 | 1 | 2 | 3): SakuraArchetype {
       const a = i * 2.1 + r() * 0.4
       const tipA = forkTopA.clone().add(new THREE.Vector3(Math.cos(a) * 2.25, 1.2 + r() * 0.8, Math.sin(a) * 2.25))
       addBranchWithBlossoms(forkTopA, forkTopA.clone().lerp(tipA, 0.5).addScaledVector(dirA, 0.3), tipA, 0.19, 0.05, 1.95)
-      const tipB = forkTopB.clone().add(new THREE.Vector3(Math.cos(a + 1.0) * 2.15, 1.1 + r() * 0.8, Math.sin(a + 1.0) * 2.15))
+      const tipB = forkTopB
+        .clone()
+        .add(new THREE.Vector3(Math.cos(a + 1.0) * 2.15, 1.1 + r() * 0.8, Math.sin(a + 1.0) * 2.15))
       addBranchWithBlossoms(forkTopB, forkTopB.clone().lerp(tipB, 0.5).addScaledVector(dirB, 0.3), tipB, 0.18, 0.05, 1.85)
     }
     blossomParts.push(...makeBlossomCluster(forkTopA.clone().add(new THREE.Vector3(0, 1.05, 0)), 2.2, 703))
     blossomParts.push(...makeBlossomCluster(forkTopB.clone().add(new THREE.Vector3(0, 1.05, 0)), 2.1, 704))
   } else {
-    // 3: Sakura Joven Compacto y Esbelto (ideal para islas flotantes y claros)
     woodParts.push(
       makeTaperedBranch(
         [
@@ -377,7 +400,9 @@ function buildSakuraArchetype(type: 0 | 1 | 2 | 3): SakuraArchetype {
       const reach = 2.0 + r() * 0.75
       const origin = new THREE.Vector3(0, 2.75 + r() * 0.9, 0)
       const mid = origin.clone().add(new THREE.Vector3(Math.cos(a) * reach * 0.55, 0.65, Math.sin(a) * reach * 0.55))
-      const tip = origin.clone().add(new THREE.Vector3(Math.cos(a) * reach, 1.45 + r() * 0.55, Math.sin(a) * reach))
+      const tip = origin
+        .clone()
+        .add(new THREE.Vector3(Math.cos(a) * reach, 1.45 + r() * 0.55, Math.sin(a) * reach))
       addBranchWithBlossoms(origin, mid, tip, 0.16, 0.045, 1.7 + r() * 0.3)
     }
     blossomParts.push(...makeBlossomCluster(new THREE.Vector3(0.06, 4.95, 0.05), 1.9, 705))
@@ -396,10 +421,25 @@ function buildSakuraArchetype(type: 0 | 1 | 2 | 3): SakuraArchetype {
   }
 }
 
-export function RealSakuraForest() {
-  const [barkDiff, barkNorm] = useLoader(THREE.TextureLoader, [BARK_DIFFUSE_URL, BARK_NORMAL_URL])
+export function RealSakuraForest({ active = true }: { active?: boolean }) {
+  const [barkTextures, setBarkTextures] = useState<[THREE.Texture, THREE.Texture] | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([loadCachedTexture(BARK_DIFFUSE_URL), loadCachedTexture(BARK_NORMAL_URL)])
+      .then(([diff, norm]) => {
+        if (!cancelled) setBarkTextures([diff, norm])
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const assets = useMemo(() => {
+    if (!barkTextures) return null
+    const [barkDiff, barkNorm] = barkTextures
+
     const bd = barkDiff.clone()
     bd.colorSpace = THREE.SRGBColorSpace
     bd.wrapS = THREE.RepeatWrapping
@@ -429,15 +469,16 @@ export function RealSakuraForest() {
       createBlossomSprayTexture(2),
     ]
 
-    const blossomMats = blossomTex.map((tex) =>
-      new THREE.MeshStandardMaterial({
-        map: tex,
-        alphaTest: 0.3,
-        side: THREE.DoubleSide,
-        roughness: 0.72,
-        metalness: 0,
-        envMapIntensity: 0.55,
-      }),
+    const blossomMats = blossomTex.map(
+      (tex) =>
+        new THREE.MeshStandardMaterial({
+          map: tex,
+          alphaTest: 0.3,
+          side: THREE.DoubleSide,
+          roughness: 0.72,
+          metalness: 0,
+          envMapIntensity: 0.55,
+        }),
     )
 
     const archetypes = [
@@ -447,37 +488,50 @@ export function RealSakuraForest() {
       buildSakuraArchetype(3),
     ]
 
-    // Repartir TODOS los arboles del mapa (suelo + islas flotantes) en los 4 arquetipos reales
     const sites = getTreeSites().filter(
       (s) => s.y > 0 || Math.hypot(s.x - HERO_SAKURA_CLEAR_X, s.z - HERO_SAKURA_CLEAR_Z) > HERO_SAKURA_CLEAR_R,
     )
     const buckets: TreeSite[][] = [[], [], [], []]
     sites.forEach((site, i) => {
       const r = rng(site.seed)
-      // En las islas flotantes predominan el arquetipo compacto y el lloron
-      const bucket = site.isIsland
-        ? (r() > 0.42 ? 3 : r() > 0.5 ? 1 : 0)
-        : (i % 4)
+      const bucket = site.isIsland ? (r() > 0.42 ? 3 : r() > 0.5 ? 1 : 0) : i % 4
       buckets[bucket].push(site)
     })
 
-    return { barkMat, blossomTex, blossomMats, archetypes, buckets }
-  }, [barkDiff, barkNorm])
+    // Precalcular todas las transformaciones una sola vez (CERO rng() dentro de useFrame)
+    const instances: PrecomputedTreeInstance[][] = buckets.map((list) =>
+      list.map((site) => {
+        const r = rng(site.seed + 17)
+        return {
+          x: site.x,
+          y: site.y,
+          z: site.z,
+          scale: site.isIsland ? 0.85 + r() * 0.38 : 0.92 + r() * 0.52,
+          tiltX: (r() - 0.5) * 0.05,
+          yaw: r() * Math.PI * 2,
+          tiltZ: (r() - 0.5) * 0.05,
+          phase: site.seed * 0.01,
+        }
+      }),
+    )
+
+    return { barkMat, blossomTex, blossomMats, archetypes, instances }
+  }, [barkTextures])
 
   const barkRefs = useRef<(THREE.InstancedMesh | null)[]>([])
   const blossomRefs = useRef<(THREE.InstancedMesh | null)[]>([])
   const dummy = useMemo(() => new THREE.Object3D(), [])
+  const frameRef = useRef(0)
 
   useEffect(() => {
-    assets.buckets.forEach((list, bIdx) => {
+    if (!assets) return
+    assets.instances.forEach((list, bIdx) => {
       const bm = barkRefs.current[bIdx]
       const fm = blossomRefs.current[bIdx]
-      list.forEach((site, i) => {
-        const r = rng(site.seed + 17)
-        const scale = site.isIsland ? 0.85 + r() * 0.38 : 0.92 + r() * 0.52
-        dummy.position.set(site.x, site.y, site.z)
-        dummy.rotation.set((r() - 0.5) * 0.05, r() * Math.PI * 2, (r() - 0.5) * 0.05)
-        dummy.scale.setScalar(scale)
+      list.forEach((t, i) => {
+        dummy.position.set(t.x, t.y, t.z)
+        dummy.rotation.set(t.tiltX, t.yaw, t.tiltZ)
+        dummy.scale.setScalar(t.scale)
         dummy.updateMatrix()
         bm?.setMatrixAt(i, dummy.matrix)
         fm?.setMatrixAt(i, dummy.matrix)
@@ -499,32 +553,35 @@ export function RealSakuraForest() {
     }
   }, [assets, dummy])
 
-  // Suave vaiven de brisa primaveral en las copas de todos los Sakuras
   useFrame((state) => {
+    if (!active || !assets) return
+    // Actualizar cada 2 frames para liberar CPU en movil/iOS sin perder fluidez
+    if ((frameRef.current++ & 1) !== 0) return
     const t = state.clock.elapsedTime
-    assets.buckets.forEach((list, bIdx) => {
+
+    for (let bIdx = 0; bIdx < assets.instances.length; bIdx++) {
       const fm = blossomRefs.current[bIdx]
-      if (!fm) return
+      if (!fm) continue
+      const list = assets.instances[bIdx]
       for (let i = 0; i < list.length; i++) {
-        const site = list[i]
-        const r = rng(site.seed + 17)
-        const scale = site.isIsland ? 0.85 + r() * 0.38 : 0.92 + r() * 0.52
-        const baseYaw = r() * Math.PI * 2
-        const sway = Math.sin(t * 1.1 + site.seed * 0.01) * 0.022
-        dummy.position.set(site.x, site.y, site.z)
-        dummy.rotation.set(sway, baseYaw, sway * 0.8)
-        dummy.scale.setScalar(scale)
+        const inst = list[i]
+        const sway = Math.sin(t * 1.1 + inst.phase) * 0.02
+        dummy.position.set(inst.x, inst.y, inst.z)
+        dummy.rotation.set(inst.tiltX + sway, inst.yaw, inst.tiltZ + sway * 0.8)
+        dummy.scale.setScalar(inst.scale)
         dummy.updateMatrix()
         fm.setMatrixAt(i, dummy.matrix)
       }
       fm.instanceMatrix.needsUpdate = true
-    })
+    }
   })
 
+  if (!assets) return null
+
   return (
-    <group>
+    <group visible={active}>
       {assets.archetypes.map((arch, idx) => {
-        const count = assets.buckets[idx].length
+        const count = assets.instances[idx].length
         if (count === 0) return null
         return (
           <group key={idx}>
@@ -536,12 +593,12 @@ export function RealSakuraForest() {
               castShadow
               receiveShadow
             />
+            {/* Sin castShadow en tarjetas alpha-test: gran mejora de FPS en movil/iOS */}
             <instancedMesh
               ref={(el) => {
                 blossomRefs.current[idx] = el
               }}
               args={[arch.blossomGeo, assets.blossomMats[arch.texVariant], count]}
-              castShadow
               receiveShadow
             />
           </group>
