@@ -49,12 +49,15 @@ function ChatPanelInner({
   }, [messages])
 
   useEffect(() => {
-    if (open && listRef.current) {
-      const raf = window.requestAnimationFrame(() => {
-        if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
-      })
-      return () => window.cancelAnimationFrame(raf)
-    }
+    if (!open || rows.length === 0) return
+    // Wait until after the opening transform starts so first-open frame 0 has zero layout reflow
+    const timer = window.setTimeout(() => {
+      const el = listRef.current
+      if (el && el.scrollHeight > el.clientHeight) {
+        el.scrollTop = el.scrollHeight
+      }
+    }, 160)
+    return () => window.clearTimeout(timer)
   }, [open, rows.length])
 
   useEffect(() => {
@@ -80,7 +83,7 @@ function ChatPanelInner({
       <button
         type="button"
         onClick={onToggle}
-        className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border-2 border-paper/20 bg-slate-950/88 px-3 py-1.5 font-display text-xs font-extrabold text-white shadow-lg transition hover:bg-slate-900"
+        className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border-2 border-paper/20 bg-slate-950/65 px-3 py-1.5 font-display text-xs font-extrabold text-white shadow-lg backdrop-blur-sm transition hover:bg-slate-900/80"
       >
         <MessageSquare className="h-3.5 w-3.5 text-sky-300" aria-hidden />
         Chat
@@ -91,14 +94,14 @@ function ChatPanelInner({
         )}
       </button>
 
-      {/* Pre-montado sin backdrop-blur costoso sobre el canvas WebGL para abrir en <1ms sin trabar */}
+      {/* Pre-montado en capa GPU aislada con desenfoque iOS suave (solo anima opacity/transform) */}
       <section
         aria-label="In-game chat"
         aria-hidden={!open}
-        className={`flex w-[275px] origin-top-left flex-col overflow-hidden rounded-2xl border border-white/15 bg-slate-950/92 text-white shadow-2xl transition-[opacity,transform] duration-150 sm:w-[320px] ${
+        className={`flex w-[275px] origin-top-left transform-gpu flex-col overflow-hidden rounded-2xl border border-white/20 bg-slate-950/62 text-white shadow-[0_18px_48px_rgba(2,6,23,0.52),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-md transition-[opacity,transform] duration-150 will-change-[transform,opacity] [contain:layout_paint_style] sm:w-[320px] ${
           open
-            ? 'pointer-events-auto visible translate-y-0 scale-100 opacity-100'
-            : 'pointer-events-none invisible -translate-y-1 scale-95 opacity-0'
+            ? 'pointer-events-auto translate-y-0 scale-100 opacity-100'
+            : 'pointer-events-none -translate-y-1.5 scale-[0.97] opacity-0'
         }`}
       >
         <div className="flex items-center justify-between border-b border-white/10 px-3 py-1.5">

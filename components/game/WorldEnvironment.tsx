@@ -1,11 +1,13 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { loadCachedGLTF, loadCachedTexture } from '@/lib/game/glbCache'
+import { runWhenIdle } from '@/lib/game/cacheCleanup'
+import { warmGroupProgressive } from '@/lib/game/gpuWarm'
 import type { GameEngine } from '@/lib/game/engine'
 import type { TerrainTheme, TreesTheme } from '@/lib/firebase/worldSettings'
 import { CLASSIC_HOUSES } from './ClassicScenery'
@@ -888,6 +890,9 @@ function PondJumpingFish({ active }: { active: boolean }) {
 /* ==================== 1. SAKURA MÍSTICO AUTÉNTICO (1 HERO GLB + PÉTALOS) ==================== */
 
 function SakuraHeroModel({ active }: { active: boolean }) {
+  const { gl, scene, camera } = useThree()
+  const groupRef = useRef<THREE.Group>(null)
+  const warmedRef = useRef(false)
   const [gltf, setGltf] = useState<GLTF | null>(null)
   const lanternLightRef = useRef<THREE.PointLight>(null)
 
@@ -966,10 +971,24 @@ function SakuraHeroModel({ active }: { active: boolean }) {
     }
   })
 
+  // Precalienta texturas y shaders del Sakura real contra la escena iluminada viva
+  useEffect(() => {
+    if (!built || !groupRef.current || warmedRef.current) return
+    warmedRef.current = true
+    let cancelled = false
+    void warmGroupProgressive(gl, scene, camera, groupRef.current, {
+      extraTextures: [built.haloTex, built.shadowTex],
+      isCancelled: () => cancelled,
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [built, gl, scene, camera])
+
   if (!built) return null
 
   return (
-    <group position={HERO_SAKURA_POS} scale={1.85} rotation={[0, -0.55, 0]} visible={active}>
+    <group ref={groupRef} position={HERO_SAKURA_POS} scale={1.85} rotation={[0, -0.55, 0]} visible={active}>
       <primitive object={built.model} />
       <mesh position={[-0.95, 0.025, -2.15]} rotation={[-Math.PI / 2, 0, 0]} scale={[1.15, 0.96, 1]}>
         <planeGeometry args={[5.4, 5.4]} />
@@ -1083,6 +1102,9 @@ function geometryFromGrassBuffers(buf: GrassClumpBuffers): THREE.BufferGeometry 
 }
 
 function OrganicWildlifeWorld({ active }: { active: boolean }) {
+  const { gl, scene, camera } = useThree()
+  const groupRef = useRef<THREE.Group>(null)
+  const warmedRef = useRef(false)
   const [bundle, setBundle] = useState<{
     gltf: GLTF
     diffuse: THREE.Texture
@@ -1551,7 +1573,30 @@ function OrganicWildlifeWorld({ active }: { active: boolean }) {
       fl.instanceMatrix.needsUpdate = true
       if (fl.instanceColor) fl.instanceColor.needsUpdate = true
     }
-  }, [realAssets, scatter, dummy])
+
+    // Precalienta TODAS las texturas, cesped shader y VBOs/PSOs contra la escena iluminada viva
+    if (!warmedRef.current && groupRef.current) {
+      warmedRef.current = true
+      let cancelled = false
+      const root = groupRef.current
+      const cancelIdle = runWhenIdle(() => {
+        if (cancelled) return
+        void warmGroupProgressive(gl, scene, camera, root, {
+          extraTextures: [
+            realAssets.detailTex,
+            realAssets.normalTex,
+            realAssets.maskTex,
+            realAssets.wingDetailTex,
+          ],
+          isCancelled: () => cancelled,
+        })
+      }, 120)
+      return () => {
+        cancelled = true
+        cancelIdle()
+      }
+    }
+  }, [realAssets, scatter, dummy, gl, scene, camera])
 
   useFrame((state) => {
     if (!active || !realAssets || !scatter) return
@@ -1615,7 +1660,7 @@ function OrganicWildlifeWorld({ active }: { active: boolean }) {
   const pondGroupY = POND_WATER_Y - GLB_POND_WATER_Y * POND_ANCHOR_SCALE
 
   return (
-    <group visible={active}>
+    <group ref={groupRef} visible={active}>
       {/* Suelo autentico 260x220 con texturas GroundDetail/GroundNormal y paleta exacta de Terrain_Wildlife_Living.glb */}
       <mesh geometry={realAssets.groundGeo} material={realAssets.groundMat} receiveShadow />
 
@@ -1769,6 +1814,18 @@ export function WorldEnvironment({
   useEffect(() => {
     if (trees === 'sakura' && !hasSakura) setHasSakura(true)
   }, [trees, hasSakura])
+
+  // Pre-monta Sakura y Terreno Organico en segundo plano (visible=false) tras iniciar
+  // para que el PRIMER cambio desde el menu Admin sea instantaneo (0 ms, sin tiron)
+  useEffect(() => {
+    if (hasSakura) return
+    return runWhenIdle(() => setHasSakura(true), 1200)
+  }, [hasSakura])
+
+  useEffect(() => {
+    if (hasOrganic) return
+    return runWhenIdle(() => setHasOrganic(true), 2600)
+  }, [hasOrganic])
 
   return (
     <>

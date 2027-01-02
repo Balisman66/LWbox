@@ -1,12 +1,13 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { loadCachedTexture } from '@/lib/game/glbCache'
 import { getTreeSites, type TreeSite } from './Trees'
-import { yieldToFrame } from '@/lib/game/cacheCleanup'
+import { runWhenIdle, yieldToFrame } from '@/lib/game/cacheCleanup'
+import { warmGroupProgressive } from '@/lib/game/gpuWarm'
 
 const BARK_DIFFUSE_URL = '/roblox/textures/sakura-barkcolor.png'
 const BARK_NORMAL_URL = '/roblox/textures/sakura-barknormal.png'
@@ -471,6 +472,9 @@ interface SakuraBuiltAssets {
 }
 
 export function RealSakuraForest({ active = true }: { active?: boolean }) {
+  const { gl, scene, camera } = useThree()
+  const groupRef = useRef<THREE.Group>(null)
+  const warmedRef = useRef(false)
   const [barkTextures, setBarkTextures] = useState<[THREE.Texture, THREE.Texture] | null>(null)
   const [assets, setAssets] = useState<SakuraBuiltAssets | null>(null)
 
@@ -651,7 +655,23 @@ export function RealSakuraForest({ active = true }: { active?: boolean }) {
       if (sm) sm.instanceMatrix.needsUpdate = true
     })
 
+    // Precalienta los shaders instanciados de troncos, flores y sombras contra la escena real
+    let cancelled = false
+    const cancelWarm =
+      !warmedRef.current && groupRef.current
+        ? runWhenIdle(() => {
+            if (cancelled || !groupRef.current) return
+            warmedRef.current = true
+            void warmGroupProgressive(gl, scene, camera, groupRef.current, {
+              extraTextures: [...assets.blossomTex, assets.shadowTex],
+              isCancelled: () => cancelled,
+            })
+          }, 80)
+        : () => {}
+
     return () => {
+      cancelled = true
+      cancelWarm()
       assets.barkMat.map?.dispose()
       assets.barkMat.normalMap?.dispose()
       assets.barkMat.dispose()
@@ -665,7 +685,7 @@ export function RealSakuraForest({ active = true }: { active?: boolean }) {
         a.blossomGeo.dispose()
       }
     }
-  }, [assets, dummy])
+  }, [assets, dummy, gl, scene, camera])
 
   useFrame((state) => {
     if (!active || !assets) return
@@ -693,7 +713,7 @@ export function RealSakuraForest({ active = true }: { active?: boolean }) {
   if (!assets) return null
 
   return (
-    <group visible={active}>
+    <group ref={groupRef} visible={active}>
       {assets.archetypes.map((arch, idx) => {
         const count = assets.instances[idx].length
         if (count === 0) return null

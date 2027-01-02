@@ -9,8 +9,8 @@ const STAIR_X = -4
 const STAIR_W = 4.6
 const STAIR_STEPS = 6
 const STAIR_TOP_Y = 1.7
-const STAIR_DEPTH = 0.78
-const STAIR_START_Z = 3.93
+const STAIR_DEPTH = 0.64
+const STAIR_START_Z = 3.65
 const RISE = STAIR_TOP_Y / STAIR_STEPS
 
 function createWoodAndStoneTextures(maxAniso: number) {
@@ -98,15 +98,15 @@ export function ParkourStairs() {
       envMapIntensity: 1.2,
     })
 
-    const treadGeo = new THREE.BoxGeometry(STAIR_W + 0.16, 0.11, STAIR_DEPTH + 0.1)
-    const stringerLen = Math.hypot(STAIR_TOP_Y, STAIR_STEPS * STAIR_DEPTH) + 0.35
+    const treadGeo = new THREE.BoxGeometry(STAIR_W + 0.16, 0.11, STAIR_DEPTH + 0.08)
+    const stringerLen = Math.hypot(STAIR_TOP_Y, STAIR_STEPS * STAIR_DEPTH) + 0.12
     const stringerAngle = Math.atan2(STAIR_TOP_Y, STAIR_STEPS * STAIR_DEPTH)
     const stringerGeo = new THREE.BoxGeometry(0.26, 0.42, stringerLen)
-    const railGeo = new THREE.BoxGeometry(0.18, 0.14, stringerLen + 0.15)
+    const railGeo = new THREE.BoxGeometry(0.18, 0.14, stringerLen + 0.06)
     const postGeo = new THREE.BoxGeometry(0.22, 1.9, 0.22)
     const midPostGeo = new THREE.BoxGeometry(0.15, 1.75, 0.15)
     const capGeo = new THREE.BoxGeometry(0.3, 0.1, 0.3)
-    const landingPadGeo = new THREE.BoxGeometry(STAIR_W + 0.8, 0.16, 0.95)
+    const landingPadGeo = new THREE.BoxGeometry(STAIR_W + 0.8, 0.16, 0.48)
 
     return {
       woodMap,
@@ -155,7 +155,7 @@ export function ParkourStairs() {
       <mesh
         geometry={assets.landingPadGeo}
         material={assets.stoneMat}
-        position={[0, -0.02, STAIR_START_Z + 0.38]}
+        position={[0, -0.02, STAIR_START_Z + 0.24]}
         receiveShadow
       />
 

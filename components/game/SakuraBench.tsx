@@ -1,9 +1,11 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { ThreeEvent } from '@react-three/fiber'
+import { useThree, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
 import { PLAYER_HALF, type GameEngine } from '@/lib/game/engine'
+import { runWhenIdle } from '@/lib/game/cacheCleanup'
+import { warmGroupProgressive } from '@/lib/game/gpuWarm'
 
 // Banco estilo Tokyo en madera blanca amarillenta envejecida (hinoki / pino claro),
 // ubicado en el claro bajo la sombra del Sakura original sin bloquear el tronco ni el farol.
@@ -177,8 +179,10 @@ function createTokyoWoodTextures(): {
 }
 
 export function SakuraBench({ active, engine }: { active: boolean; engine?: GameEngine }) {
+  const { gl, scene, camera } = useThree()
   const [hovered, setHovered] = useState(false)
   const groupRef = useRef<THREE.Group>(null)
+  const warmedRef = useRef(false)
 
   const assets = useMemo(() => {
     const wood = createTokyoWoodTextures()
@@ -268,6 +272,23 @@ export function SakuraBench({ active, engine }: { active: boolean; engine?: Game
       Object.values(assets.geometries).forEach((g) => g.dispose())
     }
   }, [assets])
+
+  useEffect(() => {
+    if (!groupRef.current || warmedRef.current) return
+    warmedRef.current = true
+    let cancelled = false
+    const root = groupRef.current
+    const cancelWarm = runWhenIdle(() => {
+      if (cancelled) return
+      void warmGroupProgressive(gl, scene, camera, root, {
+        isCancelled: () => cancelled,
+      })
+    }, 90)
+    return () => {
+      cancelled = true
+      cancelWarm()
+    }
+  }, [assets, gl, scene, camera])
 
   useEffect(() => {
     if (!hovered) return

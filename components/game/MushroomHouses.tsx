@@ -9,40 +9,52 @@ import {
   type MeshBufferData,
   type MushroomHouseBuffers,
 } from '@/lib/game/mushroomHouseWorker'
+import { runWhenIdle, yieldToFrame } from '@/lib/game/cacheCleanup'
+import { warmGroupProgressive } from '@/lib/game/gpuWarm'
 
 function hash2(a: number, b: number): number {
   const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453123
   return s - Math.floor(s)
 }
 
-function toBufferGeometry(data: MeshBufferData, withTangents = false): THREE.BufferGeometry {
+function toBufferGeometry(data: MeshBufferData): THREE.BufferGeometry {
   const geo = new THREE.BufferGeometry()
   geo.setAttribute('position', new THREE.BufferAttribute(data.position, 3))
   geo.setAttribute('normal', new THREE.BufferAttribute(data.normal, 3))
   geo.setAttribute('uv', new THREE.BufferAttribute(data.uv, 2))
   geo.setIndex(new THREE.BufferAttribute(data.index, 1))
   geo.computeBoundingSphere()
-  if (withTangents) {
-    try {
-      geo.computeTangents()
-    } catch {
-      // Safe fallback when UV seam degenerates
-    }
-  }
   return geo
 }
 
-function createMushroomTextures(maxAniso: number) {
-  const configure = (c: HTMLCanvasElement, isColor: boolean) => {
-    const tex = new THREE.CanvasTexture(c)
-    tex.wrapS = THREE.RepeatWrapping
-    tex.wrapT = THREE.RepeatWrapping
-    tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace
-    tex.anisotropy = maxAniso
-    tex.needsUpdate = true
-    return tex
-  }
+function configureCanvasTex(c: HTMLCanvasElement, isColor: boolean, maxAniso: number): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(c)
+  tex.wrapS = THREE.RepeatWrapping
+  tex.wrapT = THREE.RepeatWrapping
+  tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace
+  tex.anisotropy = maxAniso
+  tex.needsUpdate = true
+  return tex
+}
 
+interface MushroomTextures {
+  capMap: THREE.CanvasTexture
+  capBump: THREE.CanvasTexture
+  stemMap: THREE.CanvasTexture
+  stemBump: THREE.CanvasTexture
+  woodMap: THREE.CanvasTexture
+  stoneMap: THREE.CanvasTexture
+  glassMap: THREE.CanvasTexture
+}
+
+/**
+ * Generates each procedural canvas texture across separate idle animation frames
+ * so the main thread never hitches when pre-building HongoFantasy-House.
+ */
+async function createMushroomTexturesAsync(
+  maxAniso: number,
+  isCancelled: () => boolean,
+): Promise<MushroomTextures | null> {
   // 1. Crimson-to-coral mushroom cap albedo + bump
   const capC = document.createElement('canvas')
   capC.width = 512
@@ -64,7 +76,6 @@ function createMushroomTextures(maxAniso: number) {
   bctx.fillStyle = '#808080'
   bctx.fillRect(0, 0, 512, 512)
 
-  // Organic radial fibrous streaks & subtle velvet flecking
   for (let i = 0; i < 420; i++) {
     const x = hash2(i, 1.7) * 512
     const w = 1 + hash2(i, 2.9) * 3.5
@@ -80,6 +91,15 @@ function createMushroomTextures(maxAniso: number) {
     const r = 0.8 + hash2(i, 9.5) * 2.8
     ctx.fillStyle = i % 3 === 0 ? 'rgba(255,220,175,0.08)' : 'rgba(75,10,8,0.1)'
     ctx.fillRect(x, y, r, r)
+  }
+  const capMap = configureCanvasTex(capC, true, maxAniso)
+  const capBump = configureCanvasTex(capB, false, maxAniso)
+
+  await yieldToFrame()
+  if (isCancelled()) {
+    capMap.dispose()
+    capBump.dispose()
+    return null
   }
 
   // 2. Warm cream fairy-cottage plaster wall + damp mossy base gradient
@@ -114,6 +134,17 @@ function createMushroomTextures(maxAniso: number) {
     sbctx.fillStyle = dark ? 'rgba(102,102,102,0.28)' : 'rgba(162,162,162,0.24)'
     sbctx.fillRect(x, y, w, h)
   }
+  const stemMap = configureCanvasTex(stemC, true, maxAniso)
+  const stemBump = configureCanvasTex(stemB, false, maxAniso)
+
+  await yieldToFrame()
+  if (isCancelled()) {
+    capMap.dispose()
+    capBump.dispose()
+    stemMap.dispose()
+    stemBump.dispose()
+    return null
+  }
 
   // 3. Aged oak timber grain
   const woodC = document.createElement('canvas')
@@ -127,6 +158,7 @@ function createMushroomTextures(maxAniso: number) {
     wctx.fillStyle = i % 3 === 0 ? 'rgba(34,18,8,0.26)' : 'rgba(132,86,48,0.18)'
     wctx.fillRect(0, y, 256, 2 + (i % 3))
   }
+  const woodMap = configureCanvasTex(woodC, true, maxAniso)
 
   // 4. Cobblestone plinth / chimney stone
   const stoneC = document.createElement('canvas')
@@ -145,13 +177,13 @@ function createMushroomTextures(maxAniso: number) {
       stctx.beginPath()
       stctx.roundRect(bx, by, 42, 36, 8)
       stctx.fill()
-      // Subtle moss edge at bottom
       if (hash2(r * 7 + c, 9.9) > 0.65) {
         stctx.fillStyle = 'rgba(78,108,58,0.28)'
         stctx.fillRect(bx, by + 24, 42, 12)
       }
     }
   }
+  const stoneMap = configureCanvasTex(stoneC, true, maxAniso)
 
   // 5. Warm glowing leaded glass window panes
   const glassC = document.createElement('canvas')
@@ -176,157 +208,173 @@ function createMushroomTextures(maxAniso: number) {
     gctx.lineTo(128, i)
     gctx.stroke()
   }
+  const glassMap = configureCanvasTex(glassC, true, maxAniso)
 
-  return {
-    capMap: configure(capC, true),
-    capBump: configure(capB, false),
-    stemMap: configure(stemC, true),
-    stemBump: configure(stemB, false),
-    woodMap: configure(woodC, true),
-    stoneMap: configure(stoneC, true),
-    glassMap: configure(glassC, true),
+  return { capMap, capBump, stemMap, stemBump, woodMap, stoneMap, glassMap }
+}
+
+interface MushroomAssets {
+  tex: MushroomTextures
+  geos: Record<keyof MushroomHouseBuffers, THREE.BufferGeometry>
+  mats: {
+    cap: THREE.MeshPhysicalMaterial
+    stem: THREE.MeshStandardMaterial
+    gills: THREE.MeshStandardMaterial
+    spots: THREE.MeshStandardMaterial
+    stone: THREE.MeshStandardMaterial
+    wood: THREE.MeshStandardMaterial
+    glass: THREE.MeshStandardMaterial
+    metal: THREE.MeshStandardMaterial
+    terracotta: THREE.MeshStandardMaterial
+    foliage: THREE.MeshStandardMaterial
   }
 }
 
 export function MushroomHouses({ active }: { active: boolean }) {
-  const { gl, camera } = useThree()
+  const { gl, scene, camera } = useThree()
   const groupRef = useRef<THREE.Group>(null)
   const warmedRef = useRef(false)
-  const [buffers, setBuffers] = useState<MushroomHouseBuffers | null>(null)
+  const [assets, setAssets] = useState<MushroomAssets | null>(null)
   const maxAniso = useMemo(() => Math.min(8, gl.capabilities.getMaxAnisotropy()), [gl])
 
-  // Start generating geometry off-thread in Blob Web Worker right away so toggling in AdminMenu is instant (0 ms)!
+  // Build Web Worker geometry + staggered canvas PBR textures once during idle time
   useEffect(() => {
     let cancelled = false
-    const timer = window.setTimeout(() => {
-      buildMushroomHouseOnce()
-        .then((res) => {
-          if (!cancelled) setBuffers(res)
-        })
-        .catch(() => {})
-    }, 350)
+    const isCancelled = () => cancelled
+    const cancelIdle = runWhenIdle(() => {
+      void (async () => {
+        try {
+          const [buffers, tex] = await Promise.all([
+            buildMushroomHouseOnce(),
+            createMushroomTexturesAsync(maxAniso, isCancelled),
+          ])
+          if (cancelled || !tex) {
+            if (tex) Object.values(tex).forEach((t) => t.dispose())
+            return
+          }
+          await yieldToFrame()
+          if (cancelled) {
+            Object.values(tex).forEach((t) => t.dispose())
+            return
+          }
+
+          const geos: Record<keyof MushroomHouseBuffers, THREE.BufferGeometry> = {
+            stem: toBufferGeometry(buffers.stem),
+            plinth: toBufferGeometry(buffers.plinth),
+            cap: toBufferGeometry(buffers.cap),
+            gills: toBufferGeometry(buffers.gills),
+            spots: toBufferGeometry(buffers.spots),
+            stone: toBufferGeometry(buffers.stone),
+            wood: toBufferGeometry(buffers.wood),
+            glass: toBufferGeometry(buffers.glass),
+            metal: toBufferGeometry(buffers.metal),
+            terracotta: toBufferGeometry(buffers.terracotta),
+            foliage: toBufferGeometry(buffers.foliage),
+            miniCaps: toBufferGeometry(buffers.miniCaps),
+          }
+
+          const mats = {
+            cap: new THREE.MeshPhysicalMaterial({
+              map: tex.capMap,
+              bumpMap: tex.capBump,
+              bumpScale: 0.14,
+              roughness: 0.56,
+              metalness: 0.02,
+              clearcoat: 0.18,
+              clearcoatRoughness: 0.48,
+              envMapIntensity: 0.6,
+            }),
+            stem: new THREE.MeshStandardMaterial({
+              map: tex.stemMap,
+              bumpMap: tex.stemBump,
+              bumpScale: 0.12,
+              roughness: 0.88,
+              metalness: 0.02,
+              envMapIntensity: 0.45,
+            }),
+            gills: new THREE.MeshStandardMaterial({
+              color: '#e5d4b2',
+              roughness: 0.9,
+              metalness: 0.0,
+              side: THREE.DoubleSide,
+              envMapIntensity: 0.32,
+            }),
+            spots: new THREE.MeshStandardMaterial({
+              color: '#f7efd9',
+              roughness: 0.72,
+              metalness: 0.0,
+              envMapIntensity: 0.45,
+            }),
+            stone: new THREE.MeshStandardMaterial({
+              map: tex.stoneMap,
+              roughness: 0.92,
+              metalness: 0.03,
+              envMapIntensity: 0.4,
+            }),
+            wood: new THREE.MeshStandardMaterial({
+              map: tex.woodMap,
+              roughness: 0.76,
+              metalness: 0.04,
+              envMapIntensity: 0.52,
+            }),
+            glass: new THREE.MeshStandardMaterial({
+              map: tex.glassMap,
+              emissiveMap: tex.glassMap,
+              emissive: '#ffbe4f',
+              emissiveIntensity: 1.55,
+              roughness: 0.18,
+              metalness: 0.08,
+            }),
+            metal: new THREE.MeshStandardMaterial({
+              color: '#2c2f36',
+              roughness: 0.38,
+              metalness: 0.86,
+              envMapIntensity: 1.15,
+            }),
+            terracotta: new THREE.MeshStandardMaterial({
+              color: '#b85d3b',
+              roughness: 0.8,
+              metalness: 0.03,
+              envMapIntensity: 0.42,
+            }),
+            foliage: new THREE.MeshStandardMaterial({
+              color: '#4f7d3a',
+              roughness: 0.85,
+              metalness: 0.0,
+              envMapIntensity: 0.38,
+            }),
+          }
+
+          setAssets({ tex, geos, mats })
+        } catch {
+          // Safe fallback if worker fails
+        }
+      })()
+    }, 650)
+
     return () => {
       cancelled = true
-      window.clearTimeout(timer)
+      cancelIdle()
     }
-  }, [])
+  }, [maxAniso])
 
-  const assets = useMemo(() => {
-    if (!buffers) return null
-    const tex = createMushroomTextures(maxAniso)
-    const geos = {
-      stem: toBufferGeometry(buffers.stem),
-      plinth: toBufferGeometry(buffers.plinth),
-      cap: toBufferGeometry(buffers.cap),
-      gills: toBufferGeometry(buffers.gills),
-      spots: toBufferGeometry(buffers.spots),
-      stone: toBufferGeometry(buffers.stone),
-      wood: toBufferGeometry(buffers.wood),
-      glass: toBufferGeometry(buffers.glass),
-      metal: toBufferGeometry(buffers.metal),
-      terracotta: toBufferGeometry(buffers.terracotta),
-      foliage: toBufferGeometry(buffers.foliage),
-      miniCaps: toBufferGeometry(buffers.miniCaps),
-    }
-
-    const mats = {
-      cap: new THREE.MeshPhysicalMaterial({
-        map: tex.capMap,
-        bumpMap: tex.capBump,
-        bumpScale: 0.14,
-        roughness: 0.56,
-        metalness: 0.02,
-        clearcoat: 0.18,
-        clearcoatRoughness: 0.48,
-        envMapIntensity: 0.6,
-      }),
-      stem: new THREE.MeshStandardMaterial({
-        map: tex.stemMap,
-        bumpMap: tex.stemBump,
-        bumpScale: 0.12,
-        roughness: 0.88,
-        metalness: 0.02,
-        envMapIntensity: 0.45,
-      }),
-      gills: new THREE.MeshStandardMaterial({
-        color: '#e5d4b2',
-        roughness: 0.9,
-        metalness: 0.0,
-        side: THREE.DoubleSide,
-        envMapIntensity: 0.32,
-      }),
-      spots: new THREE.MeshStandardMaterial({
-        color: '#f7efd9',
-        roughness: 0.72,
-        metalness: 0.0,
-        envMapIntensity: 0.45,
-      }),
-      stone: new THREE.MeshStandardMaterial({
-        map: tex.stoneMap,
-        roughness: 0.92,
-        metalness: 0.03,
-        envMapIntensity: 0.4,
-      }),
-      wood: new THREE.MeshStandardMaterial({
-        map: tex.woodMap,
-        roughness: 0.76,
-        metalness: 0.04,
-        envMapIntensity: 0.52,
-      }),
-      glass: new THREE.MeshStandardMaterial({
-        map: tex.glassMap,
-        emissiveMap: tex.glassMap,
-        emissive: '#ffbe4f',
-        emissiveIntensity: 1.55,
-        roughness: 0.18,
-        metalness: 0.08,
-      }),
-      metal: new THREE.MeshStandardMaterial({
-        color: '#2c2f36',
-        roughness: 0.38,
-        metalness: 0.86,
-        envMapIntensity: 1.15,
-      }),
-      terracotta: new THREE.MeshStandardMaterial({
-        color: '#b85d3b',
-        roughness: 0.8,
-        metalness: 0.03,
-        envMapIntensity: 0.42,
-      }),
-      foliage: new THREE.MeshStandardMaterial({
-        color: '#4f7d3a',
-        roughness: 0.85,
-        metalness: 0.0,
-        envMapIntensity: 0.38,
-      }),
-    }
-
-    return { tex, geos, mats }
-  }, [buffers, maxAniso])
-
-  // Offscreen 1x1 GPU pre-warm pass once built so switching AdminMenu -> HongoFantasy causes 0 shader compile stall
+  // Pre-warm ALL 10 PBR shaders, textures & VBOs against the REAL lit/shadowed/fogged scene
   useEffect(() => {
     if (!assets || !groupRef.current || warmedRef.current) return
     warmedRef.current = true
-    const rt = new THREE.WebGLRenderTarget(1, 1)
-    const prevTarget = gl.getRenderTarget()
-    const prevVis = groupRef.current.visible
-    try {
-      Object.values(assets.tex).forEach((t) => gl.initTexture(t))
-      const warmScene = new THREE.Scene()
-      const clone = groupRef.current.clone(true)
-      clone.visible = true
-      warmScene.add(clone)
-      gl.setRenderTarget(rt)
-      gl.render(warmScene, camera)
-    } catch {
-      // Safe no-op on restricted contexts
-    } finally {
-      groupRef.current.visible = prevVis
-      gl.setRenderTarget(prevTarget)
-      rt.dispose()
+    let cancelled = false
+    const root = groupRef.current
+    const cancelWarm = runWhenIdle(() => {
+      if (cancelled) return
+      void warmGroupProgressive(gl, scene, camera, root, {
+        isCancelled: () => cancelled,
+      })
+    }, 60)
+    return () => {
+      cancelled = true
+      cancelWarm()
     }
-  }, [assets, gl, camera])
+  }, [assets, gl, scene, camera])
 
   useEffect(() => {
     return () => {

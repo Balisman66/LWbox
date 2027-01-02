@@ -84,15 +84,16 @@ end
 -- 1. Saltos: piedras escalonadas y escalera de acceso
 ------------------------------------------------------------------------
 -- Escalera hacia la primera plataforma del parkour (modelo en ParkourStairs.tsx):
--- 6 escalones de subida suave (rise = 0.283 <= STEP_UP 0.4) desde z = +3.93 (y = 0) hasta z = -0.75 (y = 1.7)
+-- 6 escalones de subida suave (rise = 0.283 <= STEP_UP 0.4) desde z = +3.65 (y = 0) hasta z = -0.19 (y = 1.7)
+-- Deja una separacion limpia de 0.56 studs frente a la plataforma roja (z = -0.75), facil de cruzar caminando.
 local stairSteps = 6
 local stairTop = 1.7
-local stairDepth = 0.78
-local stairStartZ = 3.93
+local stairDepth = 0.64
+local stairStartZ = 3.65
 for s = 0, stairSteps - 1 do
   local sy = (s + 1) * (stairTop / stairSteps)
   local cz = stairStartZ - (s + 0.5) * stairDepth
-  block(-4, sy / 2, cz, 4.6, sy, stairDepth + 0.04, C.gray, { collide = true, transparency = 0, studs = false })
+  block(-4, sy / 2, cz, 4.6, sy, stairDepth + 0.02, C.gray, { collide = true, transparency = 0, studs = false })
 end
 
 for i = 0, 5 do
