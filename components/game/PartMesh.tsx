@@ -137,6 +137,7 @@ function PartMeshInner({ def, textures, apple, hideBaseplate = false, register }
     }
     const m = new THREE.Mesh(buildGeometry(def), buildMaterial(def, textures))
     m.position.set(def.x, def.y, def.z)
+    if (def.rotY) m.rotation.y = def.rotY
     if (def.coin) m.scale.setScalar(APPLE_WORLD_SCALE)
     else if (def.shape !== 'box') m.scale.set(def.sx, def.sy, def.sz)
     // partes con transparencia 0: solo collider invisible (placa de spawn y casa clasica)

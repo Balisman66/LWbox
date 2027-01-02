@@ -20,7 +20,7 @@ import {
 import type { User } from 'firebase/auth'
 import { sanitizeEquippedGear, type EquippedGear } from '@/lib/shop/catalog'
 import { db } from './client'
-import { handleFirestoreError, OperationType } from './errors'
+import { handleFirestoreError, OperationType, withFirestoreTimeout } from './errors'
 import { isAdminUser, PLAYERS_COLLECTION, sanitizeDisplayName } from './presence'
 
 export const WALLETS_COLLECTION = 'wallets'
@@ -73,7 +73,7 @@ export async function loadOrCreateWallet(user: User): Promise<WalletData> {
 
   let snap
   try {
-    snap = await getDoc(ref)
+    snap = await withFirestoreTimeout(getDoc(ref), 9000)
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path)
   }
@@ -91,13 +91,16 @@ export async function loadOrCreateWallet(user: User): Promise<WalletData> {
 
   // Strictly initialize at 0 Robux and empty purchased inventory
   try {
-    await setDoc(ref, {
-      uid,
-      robux: 0,
-      purchasedItems: [],
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    })
+    await withFirestoreTimeout(
+      setDoc(ref, {
+        uid,
+        robux: 0,
+        purchasedItems: [],
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }),
+      9000,
+    )
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path)
   }

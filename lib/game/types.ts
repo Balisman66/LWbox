@@ -31,6 +31,7 @@ export interface PartDef {
   boostDur: number
   move: MoveDef | null
   spin: number
+  rotY?: number
   transparency: number
   studs: boolean
   texture: string

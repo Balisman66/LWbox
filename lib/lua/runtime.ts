@@ -121,6 +121,7 @@ export async function runLuaWorld(sources: LuaSource[], getPlayer: () => LuaPlay
       boostDur: 0,
       move: null,
       spin: readNumber(1, 'spin', 0),
+      rotY: readNumber(1, 'rotY', 0),
       transparency: readNumber(1, 'transparency', 1),
       studs: readBool(1, 'studs', true),
       texture: readString(1, 'texture') ?? '',

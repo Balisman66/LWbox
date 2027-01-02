@@ -4,13 +4,17 @@ import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { useThree } from '@react-three/fiber'
 
-// Debe coincidir exactamente con los 6 escalones invisibles en public/lua/world.lua
-const STAIR_X = -4
+// Debe coincidir exactamente con los 6 escalones y la baldosa roja en public/lua/world.lua
+const RED_X = -5.2
+const RED_Z = -7.8
+const PARKOUR_ROT_Y = -0.65
+const RED_HALF_Z = 3.25
+const STAIR_GAP = 0.55
 const STAIR_W = 4.6
 const STAIR_STEPS = 6
 const STAIR_TOP_Y = 1.7
 const STAIR_DEPTH = 0.64
-const STAIR_START_Z = 3.65
+const STAIR_START_Z = RED_HALF_Z + STAIR_GAP + STAIR_STEPS * STAIR_DEPTH
 const RISE = STAIR_TOP_Y / STAIR_STEPS
 
 function createWoodAndStoneTextures(maxAniso: number) {
@@ -150,7 +154,7 @@ export function ParkourStairs() {
   const railOffsetX = STAIR_W * 0.5 + 0.14
 
   return (
-    <group name="parkour-entrance-stairs" position={[STAIR_X, 0, 0]}>
+    <group name="parkour-entrance-stairs" position={[RED_X, 0, RED_Z]} rotation={[0, PARKOUR_ROT_Y, 0]}>
       {/* Grounded stone welcome threshold at bottom of stairs */}
       <mesh
         geometry={assets.landingPadGeo}

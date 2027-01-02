@@ -58,6 +58,7 @@ import {
   SYNC_INTERVAL_MS,
   syncPlayerPresence,
   updatePlayerInvisible,
+  type PlayerProfileRecord,
   type PlayerSyncState,
   type RemotePlayer,
 } from '@/lib/firebase/presence'
@@ -74,7 +75,10 @@ import {
   subscribeMyKills,
   subscribeWallet,
   syncCombatStats,
+  type WalletData,
 } from '@/lib/firebase/economy'
+import { auth } from '@/lib/firebase/client'
+import { FirestoreTimeoutError, formatFriendlyOnlineError } from '@/lib/firebase/errors'
 import {
   adminDropRobuxRain,
   adminGrantItemToPlayer,
@@ -199,6 +203,11 @@ export default function GameClient() {
   const dropSeqRef = useRef(0)
 
   const pendingJoinUserRef = useRef<User | null>(null)
+  const loadedOnlineCacheRef = useRef<{
+    uid: string
+    wallet: WalletData
+    profile: PlayerProfileRecord | null
+  } | null>(null)
   const { user, authReady } = useFirebaseAuth()
   const engineRef = useRef<GameEngine | null>(null)
   const toastId = useRef(0)
@@ -337,7 +346,10 @@ export default function GameClient() {
 
   // Restore saved Robux wallet & outfit automatically when Google user is already signed in
   useEffect(() => {
-    if (!authReady || !user?.emailVerified) return
+    if (!authReady || !user?.emailVerified) {
+      loadedOnlineCacheRef.current = null
+      return
+    }
     let active = true
 
     ;(async () => {
@@ -347,6 +359,7 @@ export default function GameClient() {
           getPlayerProfile(user.uid),
         ])
         if (!active) return
+        loadedOnlineCacheRef.current = { uid: user.uid, wallet, profile }
         setRobux(wallet.robux)
         setPurchasedItems(wallet.purchasedItems)
         if (profile) {
@@ -1282,13 +1295,35 @@ export default function GameClient() {
   }, [])
 
   const enterOnlineWorld = useCallback(
-    async (signedInUser: User, chosenName: string) => {
+    async (
+      signedInUser: User,
+      chosenName: string,
+      prefetched?: { wallet?: WalletData; profile?: PlayerProfileRecord | null },
+    ) => {
       const engine = engineRef.current
       if (!engine) return
-      const [wallet, profile] = await Promise.all([
-        loadOrCreateWallet(signedInUser),
-        getPlayerProfile(signedInUser.uid),
-      ])
+
+      const cached =
+        loadedOnlineCacheRef.current?.uid === signedInUser.uid
+          ? loadedOnlineCacheRef.current
+          : null
+
+      let wallet = prefetched?.wallet ?? cached?.wallet
+      let profile =
+        prefetched && 'profile' in prefetched
+          ? (prefetched.profile ?? null)
+          : cached?.profile
+
+      if (!wallet || profile === undefined) {
+        const [loadedWallet, loadedProfile] = await Promise.all([
+          wallet ? Promise.resolve(wallet) : loadOrCreateWallet(signedInUser),
+          profile !== undefined ? Promise.resolve(profile) : getPlayerProfile(signedInUser.uid),
+        ])
+        wallet = loadedWallet
+        profile = loadedProfile
+      }
+
+      loadedOnlineCacheRef.current = { uid: signedInUser.uid, wallet, profile }
       setRobux(wallet.robux)
       setPurchasedItems(wallet.purchasedItems)
       const savedEquipped = profile?.equipped ?? equippedRef.current
@@ -1318,18 +1353,30 @@ export default function GameClient() {
       }
 
       const initial = buildSyncState(engine, signedInUser, savedChar, chosenName, true, savedEquipped)
-      await joinOnlineWorld(signedInUser, initial)
+      let joinedSlow = false
+      try {
+        await joinOnlineWorld(signedInUser, initial, { knownExists: Boolean(profile) })
+      } catch (err) {
+        const raw = err instanceof Error ? err.message : ''
+        if (err instanceof FirestoreTimeoutError || raw.toLowerCase().includes('tiempo de espera')) {
+          joinedSlow = true
+        } else {
+          throw err
+        }
+      }
       customUsernameRef.current = initial.displayName
       setCustomUsername(initial.displayName)
-      lastSyncedRef.current = { state: initial, at: Date.now() }
+      lastSyncedRef.current = joinedSlow ? null : { state: initial, at: Date.now() }
       setOnlineMode(true)
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
       engine.start()
       setStarted(true)
       setToast({
-        text: isAdminUser(signedInUser)
-          ? `¡Admin ${initial.displayName} verificado!`
-          : `¡Online como ${initial.displayName}!`,
+        text: joinedSlow
+          ? `Entraste como ${initial.displayName} (sincronizando…)`
+          : isAdminUser(signedInUser)
+            ? `¡Admin ${initial.displayName} verificado!`
+            : `¡Online como ${initial.displayName}!`,
         id: ++toastId.current,
       })
     },
@@ -1344,14 +1391,38 @@ export default function GameClient() {
     setOnlineJoining(true)
 
     try {
-      const signedInUser = user?.emailVerified ? user : await signInWithGoogleForOnline()
+      const signedInUser = user?.emailVerified
+        ? user
+        : auth.currentUser?.emailVerified
+          ? auth.currentUser
+          : await signInWithGoogleForOnline()
       if (!signedInUser.emailVerified) {
         throw new Error('Tu cuenta de Google debe tener el correo verificado.')
       }
 
-      const existingProfile = await getPlayerProfile(signedInUser.uid)
+      const cached =
+        loadedOnlineCacheRef.current?.uid === signedInUser.uid
+          ? loadedOnlineCacheRef.current
+          : null
+
+      const [existingProfile, existingWallet] = cached
+        ? [cached.profile, cached.wallet]
+        : await Promise.all([
+            getPlayerProfile(signedInUser.uid),
+            loadOrCreateWallet(signedInUser),
+          ])
+
+      loadedOnlineCacheRef.current = {
+        uid: signedInUser.uid,
+        wallet: existingWallet,
+        profile: existingProfile,
+      }
+
       if (existingProfile?.usernameSet) {
-        await enterOnlineWorld(signedInUser, existingProfile.displayName)
+        await enterOnlineWorld(signedInUser, existingProfile.displayName, {
+          profile: existingProfile,
+          wallet: existingWallet,
+        })
         return
       }
 
@@ -1363,16 +1434,7 @@ export default function GameClient() {
       setUsernameError(null)
       setUsernameModal({ open: true, canCancel: false, initial: suggested })
     } catch (err) {
-      const code = (err as { code?: string })?.code
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        setOnlineError('Inicio de sesión cancelado.')
-      } else if (code === 'auth/popup-blocked') {
-        setOnlineError('Tu navegador bloqueó la ventana de Google. Permite ventanas emergentes.')
-      } else if (err instanceof Error && err.message.includes('Quota exceeded')) {
-        setOnlineError('Cuota diaria de Firestore alcanzada.')
-      } else {
-        setOnlineError(err instanceof Error ? err.message : 'No se pudo iniciar sesión con Google.')
-      }
+      setOnlineError(formatFriendlyOnlineError(err))
     } finally {
       setOnlineJoining(false)
     }
@@ -1426,6 +1488,7 @@ export default function GameClient() {
     setCustomUsername(null)
     customUsernameRef.current = null
     pendingJoinUserRef.current = null
+    loadedOnlineCacheRef.current = null
     lastSyncedRef.current = null
     setRobux(0)
     setPurchasedItems([])

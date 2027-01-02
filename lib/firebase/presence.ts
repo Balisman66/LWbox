@@ -18,7 +18,7 @@ import {
 import type { CharacterId } from '@/lib/game/characters'
 import { sanitizeEquippedGear, type EquippedGear } from '@/lib/shop/catalog'
 import { auth, db, googleProvider } from './client'
-import { handleFirestoreError, OperationType } from './errors'
+import { handleFirestoreError, OperationType, withFirestoreTimeout } from './errors'
 
 export const PLAYERS_COLLECTION = 'players'
 export const ONLINE_PLAYER_LIMIT = 25
@@ -266,7 +266,7 @@ export async function getPlayerProfile(uid: string): Promise<PlayerProfileRecord
   const path = `${PLAYERS_COLLECTION}/${uid}`
   const ref = doc(db, PLAYERS_COLLECTION, uid)
   try {
-    const snap = await getDoc(ref)
+    const snap = await withFirestoreTimeout(getDoc(ref), 9000)
     if (!snap.exists()) return null
     const d = snap.data()
     return {
@@ -288,43 +288,59 @@ export async function getPlayerProfile(uid: string): Promise<PlayerProfileRecord
   }
 }
 
-export async function joinOnlineWorld(user: User, state: PlayerSyncState): Promise<void> {
+export async function joinOnlineWorld(
+  user: User,
+  state: PlayerSyncState,
+  opts?: { knownExists?: boolean },
+): Promise<void> {
   const uid = user.uid
   assertValidUid(uid)
   const path = `${PLAYERS_COLLECTION}/${uid}`
   const ref = doc(db, PLAYERS_COLLECTION, uid)
   const payload = sanitizePayload(state, isAdminUser(user))
 
-  let exists = false
-  try {
-    const snap = await getDoc(ref)
-    exists = snap.exists()
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path)
+  let exists = opts?.knownExists
+  if (exists === undefined) {
+    try {
+      const snap = await withFirestoreTimeout(getDoc(ref), 7000)
+      exists = snap.exists()
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, path)
+    }
   }
 
   if (exists) {
     try {
-      await updateDoc(ref, {
-        ...payload,
-        online: true,
-        updatedAt: serverTimestamp(),
-      })
+      await withFirestoreTimeout(
+        updateDoc(ref, {
+          ...payload,
+          online: true,
+          updatedAt: serverTimestamp(),
+        }),
+        7000,
+      )
+      return
     } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, path)
+      const code = (error as { code?: string })?.code
+      if (code !== 'not-found') {
+        handleFirestoreError(error, OperationType.UPDATE, path)
+      }
+      // Document was deleted between profile read and join; fall through to create it
     }
-    return
   }
 
   try {
-    await setDoc(ref, {
-      uid,
-      ...payload,
-      commandsEnabled: isAdminUser(user),
-      online: true,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    })
+    await withFirestoreTimeout(
+      setDoc(ref, {
+        uid,
+        ...payload,
+        commandsEnabled: isAdminUser(user),
+        online: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }),
+      7000,
+    )
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path)
   }

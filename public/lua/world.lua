@@ -83,24 +83,34 @@ end
 ------------------------------------------------------------------------
 -- 1. Saltos: piedras escalonadas y escalera de acceso
 ------------------------------------------------------------------------
--- Escalera hacia la primera plataforma del parkour (modelo en ParkourStairs.tsx):
--- 6 escalones de subida suave (rise = 0.283 <= STEP_UP 0.4) desde z = +3.65 (y = 0) hasta z = -0.19 (y = 1.7)
--- Deja una separacion limpia de 0.56 studs frente a la plataforma roja (z = -0.75), facil de cruzar caminando.
+-- Escalera hacia la primera plataforma roja del parkour (modelo en ParkourStairs.tsx):
+-- Separada y rotada lejos de la baldosa de spawn (z = 4..16) para no quedar pegada a ella.
+local redX = -5.2
+local redZ = -7.8
+local parkourRotY = -0.65
+local sinR = math.sin(parkourRotY)
+local cosR = math.cos(parkourRotY)
 local stairSteps = 6
 local stairTop = 1.7
 local stairDepth = 0.64
-local stairStartZ = 3.65
+local stairGap = 0.55
+local stairStartLocalZ = 3.25 + stairGap + stairSteps * stairDepth
 for s = 0, stairSteps - 1 do
   local sy = (s + 1) * (stairTop / stairSteps)
-  local cz = stairStartZ - (s + 0.5) * stairDepth
-  block(-4, sy / 2, cz, 4.6, sy, stairDepth + 0.02, C.gray, { collide = true, transparency = 0, studs = false })
+  local lz = stairStartLocalZ - (s + 0.5) * stairDepth
+  local wx = redX + lz * sinR
+  local wz = redZ + lz * cosR
+  block(wx, sy / 2, wz, 4.6, sy, stairDepth + 0.04, C.gray, {
+    collide = true, transparency = 0, studs = false, rotY = parkourRotY,
+  })
 end
 
 for i = 0, 5 do
-  local x = (i % 2 == 0) and -4 or 4
+  local x = (i == 0) and redX or ((i % 2 == 0) and -4 or 4)
   local y = 1.2 + i * 0.8
-  local z = -4 - i * 9
-  block(x, y, z, 6.5, 1, 6.5, P[i + 1], { studs = true })
+  local z = (i == 0) and redZ or (-4 - i * 9)
+  local extra = (i == 0) and { studs = true, rotY = parkourRotY } or { studs = true }
+  block(x, y, z, 6.5, 1, 6.5, P[i + 1], extra)
   coin(x, y + 3.5, z)
 end
 block(0, 5.5, -59, 12, 1, 12, C.white, { studs = true })

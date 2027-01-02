@@ -394,6 +394,79 @@ export class GameEngine {
     )
   }
 
+  private overlapsPart(part: RuntimePart, extra: number): boolean {
+    const rotY = part.def.rotY ?? 0
+    if (Math.abs(rotY) < 1e-4) return this.overlaps(partBox(part, extra), 0)
+    const hy = part.def.sy / 2 + extra
+    const py = PLAYER_HALF.y
+    if (this.pos.y - py >= part.pos.y + hy || this.pos.y + py <= part.pos.y - hy) return false
+    const hx = part.def.sx / 2 + extra
+    const hz = part.def.sz / 2 + extra
+    const c = Math.cos(rotY)
+    const s = Math.sin(rotY)
+    const dx = this.pos.x - part.pos.x
+    const dz = this.pos.z - part.pos.z
+    // Inverse of Three.js rotation.y = rotY
+    const lx = dx * c - dz * s
+    const lz = dx * s + dz * c
+    const cx = Math.max(-hx, Math.min(hx, lx))
+    const cz = Math.max(-hz, Math.min(hz, lz))
+    const ex = lx - cx
+    const ez = lz - cz
+    const r = PLAYER_HALF.x
+    return ex * ex + ez * ez < r * r
+  }
+
+  private resolveRotatedHorizontal(part: RuntimePart): void {
+    const rotY = part.def.rotY ?? 0
+    if (Math.abs(rotY) < 1e-4) return
+    const hy = part.def.sy / 2
+    const minY = part.pos.y - hy
+    const maxY = part.pos.y + hy
+    const feet = this.pos.y - PLAYER_HALF.y
+    if (feet >= maxY - 0.05 || this.pos.y + PLAYER_HALF.y <= minY) return
+    const hx = part.def.sx / 2
+    const hz = part.def.sz / 2
+    const c = Math.cos(rotY)
+    const s = Math.sin(rotY)
+    const dx = this.pos.x - part.pos.x
+    const dz = this.pos.z - part.pos.z
+    const lx = dx * c - dz * s
+    const lz = dx * s + dz * c
+    const cx = Math.max(-hx, Math.min(hx, lx))
+    const cz = Math.max(-hz, Math.min(hz, lz))
+    const ex = lx - cx
+    const ez = lz - cz
+    const r = PLAYER_HALF.x
+    const distSq = ex * ex + ez * ez
+    if (distSq >= r * r) return
+
+    if (maxY - feet <= STEP_UP && this.vel.y <= 0.5) {
+      this.pos.y = maxY + PLAYER_HALF.y + 0.002
+      this.vel.y = 0
+      this.grounded = true
+      this.groundPart = part
+      return
+    }
+
+    let pushLocalX = 0
+    let pushLocalZ = 0
+    if (distSq > 1e-6) {
+      const dist = Math.sqrt(distSq)
+      const pen = r - dist
+      pushLocalX = (ex / dist) * pen
+      pushLocalZ = (ez / dist) * pen
+    } else {
+      // Center is inside the box: push out toward nearest face
+      const penX = hx - Math.abs(lx)
+      const penZ = hz - Math.abs(lz)
+      if (penX < penZ) pushLocalX = (lx >= 0 ? 1 : -1) * (penX + r)
+      else pushLocalZ = (lz >= 0 ? 1 : -1) * (penZ + r)
+    }
+    this.pos.x += pushLocalX * c + pushLocalZ * s
+    this.pos.z += -pushLocalX * s + pushLocalZ * c
+  }
+
   private die() {
     this.deaths += 1
     this.detached = false
@@ -540,7 +613,7 @@ export class GameEngine {
     for (const part of this.parts) {
       if (!part.def.collide || part.def.coin) continue
       const b = partBox(part, 0)
-      if (!this.overlaps(b, 0)) continue
+      if (!this.overlapsPart(part, 0)) continue
       if (this.vel.y <= 0 && prevBottom >= b.maxY - 0.75) {
         this.pos.y = b.maxY + PLAYER_HALF.y
         this.vel.y = 0
@@ -555,7 +628,7 @@ export class GameEngine {
     // ---- colision lateral eje X ----------------------------------------
     this.pos.x += this.vel.x * dt
     for (const part of this.parts) {
-      if (!part.def.collide || part.def.coin) continue
+      if (!part.def.collide || part.def.coin || (part.def.rotY && Math.abs(part.def.rotY) >= 1e-4)) continue
       const b = partBox(part, 0)
       if (!this.overlaps(b, 0)) continue
       const feet = this.pos.y - PLAYER_HALF.y
@@ -576,7 +649,7 @@ export class GameEngine {
     // ---- colision lateral eje Z ----------------------------------------
     this.pos.z += this.vel.z * dt
     for (const part of this.parts) {
-      if (!part.def.collide || part.def.coin) continue
+      if (!part.def.collide || part.def.coin || (part.def.rotY && Math.abs(part.def.rotY) >= 1e-4)) continue
       const b = partBox(part, 0)
       if (!this.overlaps(b, 0)) continue
       const feet = this.pos.y - PLAYER_HALF.y
@@ -591,6 +664,12 @@ export class GameEngine {
       if (this.vel.z > 0) this.pos.z = b.minZ - PLAYER_HALF.z
       else if (this.vel.z < 0) this.pos.z = b.maxZ + PLAYER_HALF.z
       else this.pos.z = this.pos.z - b.minZ < b.maxZ - this.pos.z ? b.minZ - PLAYER_HALF.z : b.maxZ + PLAYER_HALF.z
+    }
+
+    // ---- colision lateral para partes rotadas (escalera y baldosa roja) ----
+    for (const part of this.parts) {
+      if (!part.def.collide || part.def.coin || !(part.def.rotY && Math.abs(part.def.rotY) >= 1e-4)) continue
+      this.resolveRotatedHorizontal(part)
     }
 
     // ---- contactos: monedas, kills, pads, checkpoints, trofeo ----------

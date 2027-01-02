@@ -87,14 +87,31 @@ function cloneLightsForWarmScene(realScene: THREE.Scene, warmScene: THREE.Scene)
   })
 }
 
+let warmQueue: Promise<void> = Promise.resolve()
+
 /**
  * Progressively pre-warms textures, real-scene GLSL shaders (via compileAsync
  * with targetScene = realScene), and VBO/PSO uploads in a 1x1 offscreen target.
  *
- * Eliminates the very first hitch when toggling hidden AdminMenu features
- * (Sakura trees, Organic terrain/grass, HongoFantasy houses) into view.
+ * Serialized via a module queue and restores gl.shadowMap.autoUpdate synchronously
+ * around every offscreen draw so player and apple shadows never freeze.
  */
-export async function warmGroupProgressive(
+export function warmGroupProgressive(
+  gl: THREE.WebGLRenderer,
+  realScene: THREE.Scene,
+  camera: THREE.Camera,
+  root: THREE.Object3D,
+  opts: WarmGroupOptions = {},
+): Promise<void> {
+  const run = async () => {
+    await warmGroupProgressiveInternal(gl, realScene, camera, root, opts)
+  }
+  const next = warmQueue.then(run, run)
+  warmQueue = next.catch(() => {})
+  return next
+}
+
+async function warmGroupProgressiveInternal(
   gl: THREE.WebGLRenderer,
   realScene: THREE.Scene,
   camera: THREE.Camera,
@@ -140,10 +157,8 @@ export async function warmGroupProgressive(
 
   // 3) Force Metal / ANGLE / WebGL2 drivers to finalize PSO & upload VBO/IBO attributes
   //    inside a tiny 1x1 offscreen render target (zero visible pixels on screen).
-  const prevTarget = gl.getRenderTarget()
-  const prevAutoClear = gl.autoClear
-  const prevShadowAuto = gl.shadowMap.autoUpdate
   let rt: THREE.WebGLRenderTarget | null = null
+  const warmScene = new THREE.Scene()
 
   try {
     rt = new THREE.WebGLRenderTarget(1, 1)
@@ -151,7 +166,6 @@ export async function warmGroupProgressive(
     warmCam.position.set(0, 2, 12)
     warmCam.lookAt(0, 0, 0)
 
-    const warmScene = new THREE.Scene()
     cloneLightsForWarmScene(realScene, warmScene)
 
     // Group meshes by material so we draw at most one tiny frame per unique material
@@ -184,30 +198,43 @@ export async function warmGroupProgressive(
       }
     }
 
-    // Stagger 1x1 offscreen PSO draw calls (max 2 materials per frame) to keep 60 FPS rock-solid
-    gl.shadowMap.autoUpdate = false
+    // Stagger 1x1 offscreen PSO draw calls (max 2 materials per frame).
+    // CRITICAL: Keep gl.shadowMap.autoUpdate = false strictly synchronous around gl.render
+    // (never across an await) so live shadow maps for players and apples keep updating.
     for (let i = 0; i < probes.length; i += 2) {
       if (isCancelled()) break
       const batch = probes.slice(i, i + 2)
-      for (const p of batch) warmScene.add(p)
-      gl.setRenderTarget(rt)
-      gl.autoClear = true
-      gl.render(warmScene, warmCam)
-      for (const p of batch) warmScene.remove(p)
-      gl.setRenderTarget(prevTarget)
+      const batchTarget = gl.getRenderTarget()
+      const batchAutoClear = gl.autoClear
+      gl.shadowMap.autoUpdate = false
+      try {
+        for (const p of batch) warmScene.add(p)
+        gl.setRenderTarget(rt)
+        gl.autoClear = true
+        gl.render(warmScene, warmCam)
+      } finally {
+        for (const p of batch) warmScene.remove(p)
+        gl.setRenderTarget(batchTarget)
+        gl.autoClear = batchAutoClear
+        if (gl.shadowMap.enabled) {
+          gl.shadowMap.autoUpdate = true
+          gl.shadowMap.needsUpdate = true
+        }
+      }
       if (stagger && i + 2 < probes.length) await yieldToFrame()
     }
+  } catch {
+    // Safe fallback if driver rejects offscreen draw
+  } finally {
     warmScene.traverse((obj) => {
       if (obj instanceof THREE.DirectionalLight && obj.shadow.map) {
         obj.shadow.map.dispose()
       }
     })
-  } catch {
-    // Safe fallback if driver rejects offscreen draw
-  } finally {
-    gl.setRenderTarget(prevTarget)
-    gl.autoClear = prevAutoClear
-    gl.shadowMap.autoUpdate = prevShadowAuto
+    if (gl.shadowMap.enabled) {
+      gl.shadowMap.autoUpdate = true
+      gl.shadowMap.needsUpdate = true
+    }
     rt?.dispose()
   }
 }
