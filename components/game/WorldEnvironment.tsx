@@ -48,15 +48,15 @@ const GROUND_MIN_Z = -44
 const GROUND_CENTER_Z = 66
 const GROUND_BASE_Y = 0.01
 
-// Cesped fino denso en mechones agrupados (fiel a IMG_9532), 100% ESTATICO por todo el mapa (sin circulo de revelado)
-const STATIC_GRASS_CELL = 2.65
-const EDGE_GRASS_TARGET = 1040
-const MEADOW_BLADES_PER_CLUMP = 28
-const MEADOW_SUB_TUFTS = 4
-const MEADOW_SPREAD = 2.85
-const EDGE_BLADES_PER_CLUMP = 24
+// Cesped fino mas crecido y denso en mechones agrupados llenando cada rincon verde (100% ESTATICO mundial)
+const STATIC_GRASS_CELL = 2.45
+const EDGE_GRASS_TARGET = 1280
+const MEADOW_BLADES_PER_CLUMP = 38
+const MEADOW_SUB_TUFTS = 5
+const MEADOW_SPREAD = 3.05
+const EDGE_BLADES_PER_CLUMP = 30
 const EDGE_SUB_TUFTS = 4
-const EDGE_SPREAD = 1.65
+const EDGE_SPREAD = 1.75
 
 const REAL_SHRUB_COUNT = 78
 const REAL_ROCK_COUNT = 92

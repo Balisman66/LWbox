@@ -65,6 +65,14 @@ for _, h in ipairs(houses) do
   block(h[1], 10, h[2], 20.6, 20, 20.6, C.gray, { collide = true, transparency = 0, studs = false })
 end
 
+-- Muro perimetral de ladrillos colorado (modelo en BaseplateWall.tsx):
+-- altura 7.2 studs (~2.3 m), grosor 1.8 studs. Deja paso abierto al norte en x [-10, +10] para el parkour.
+block(-130, 3.7, 66, 1.8, 7.4, 221.8, C.gray, { collide = true, transparency = 0, studs = false }) -- Oeste
+block(130, 3.7, 66, 1.8, 7.4, 221.8, C.gray, { collide = true, transparency = 0, studs = false })  -- Este
+block(0, 3.7, 176, 261.8, 7.4, 1.8, C.gray, { collide = true, transparency = 0, studs = false })   -- Sur
+block(-70, 3.7, -44, 120, 7.4, 1.8, C.gray, { collide = true, transparency = 0, studs = false })   -- Norte-Oeste
+block(70, 3.7, -44, 120, 7.4, 1.8, C.gray, { collide = true, transparency = 0, studs = false })    -- Norte-Este
+
 for _, lz in ipairs({ 18, 2 }) do
   for _, lx in ipairs({ -11, 11 }) do
     block(lx, 2.5, lz, 1.5, 5, 1.5, C.dark)
@@ -73,8 +81,20 @@ for _, lz in ipairs({ 18, 2 }) do
 end
 
 ------------------------------------------------------------------------
--- 1. Saltos: piedras escalonadas
+-- 1. Saltos: piedras escalonadas y escalera de acceso
 ------------------------------------------------------------------------
+-- Escalera hacia la primera plataforma del parkour (modelo en ParkourStairs.tsx):
+-- 6 escalones de subida suave (rise = 0.283 <= STEP_UP 0.4) desde z = +3.93 (y = 0) hasta z = -0.75 (y = 1.7)
+local stairSteps = 6
+local stairTop = 1.7
+local stairDepth = 0.78
+local stairStartZ = 3.93
+for s = 0, stairSteps - 1 do
+  local sy = (s + 1) * (stairTop / stairSteps)
+  local cz = stairStartZ - (s + 0.5) * stairDepth
+  block(-4, sy / 2, cz, 4.6, sy, stairDepth + 0.04, C.gray, { collide = true, transparency = 0, studs = false })
+end
+
 for i = 0, 5 do
   local x = (i % 2 == 0) and -4 or 4
   local y = 1.2 + i * 0.8

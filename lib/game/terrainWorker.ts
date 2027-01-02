@@ -320,32 +320,32 @@ function workerComputeTerrain(cfg: TerrainWorkerInput): TerrainWorkerOutput {
       var midx = (mz * maskSize + mx) * 4
 
       var mpw = getPathWeight(mwx, mwz)
-      var density = 1 - sstep(0.28, 0.72, mpw)
+      var density = 1 - sstep(0.42, 0.8, mpw)
 
       var mpd = getPondLocalDist(mwx, mwz)
-      if (mpd < 1.18) density *= sstep(0.92, 1.18, mpd)
+      if (mpd < 1.1) density *= sstep(0.92, 1.1, mpd)
 
-      var sd = Math.max(Math.abs(mwx) - 6.2, Math.abs(mwz - 10) - 6.2)
-      if (sd < 1.8) density *= sstep(0, 1.8, sd)
+      var sd = Math.max(Math.abs(mwx) - 5.9, Math.abs(mwz - 10) - 5.9)
+      if (sd < 0.9) density *= sstep(0, 0.9, sd)
 
       for (var h = 0; h < houses.length; h++) {
-        var hd = Math.max(Math.abs(mwx - houses[h][0]) - 10.6, Math.abs(mwz - houses[h][1]) - 10.6)
-        if (hd < 2.2) density *= sstep(0, 2.2, hd)
+        var hd = Math.max(Math.abs(mwx - houses[h][0]) - 10.2, Math.abs(mwz - houses[h][1]) - 10.2)
+        if (hd < 1.2) density *= sstep(0, 1.2, hd)
       }
 
-      // Snug clearance right under hero sakura trunk & bench so meadow stays plush around them
+      // Snug clearance right under hero sakura trunk & bench so green corners fill up completely
       var heroD = Math.hypot(mwx - cfg.heroSakuraX, mwz - cfg.heroSakuraZ)
-      if (heroD < 1.95) density *= sstep(0.95, 1.95, heroD)
+      if (heroD < 1.35) density *= sstep(0.7, 1.35, heroD)
 
       var benchD = Math.hypot(mwx - cfg.benchX, mwz - cfg.benchZ)
-      if (benchD < 2.55) density *= sstep(1.35, 2.55, benchD)
+      if (benchD < 2.05) density *= sstep(1.25, 2.05, benchD)
 
       var lush = fbm2(mwx * 0.065 + 31, mwz * 0.065 + 17)
-      if (mpd < 1.75) lush = Math.max(lush, 0.78)
+      if (mpd < 1.75) lush = Math.max(lush, 0.82)
 
       var edgeX = Math.min(mwx - cfg.groundMinX, cfg.groundMinX + cfg.groundW - mwx)
       var edgeZ = Math.min(mwz - cfg.groundMinZ, cfg.groundMinZ + cfg.groundD - mwz)
-      var edge = sstep(0.4, 3.2, Math.min(edgeX, edgeZ))
+      var edge = sstep(0.15, 1.4, Math.min(edgeX, edgeZ))
 
       maskData[midx] = Math.round(clamp01(density) * 255)
       maskData[midx + 1] = Math.round(clamp01(lush) * 255)
@@ -354,7 +354,9 @@ function workerComputeTerrain(cfg: TerrainWorkerInput): TerrainWorkerOutput {
     }
   }
 
-  // 3. Dense clustered upright pale-sage grass clumps (matching IMG_9532 reference!)
+  // 3. Hybrid tall overgrown clustered pale-sage grass clumps filling every green corner
+  //    Half tall arching 5-vert/3-tri hero blades + half dense 3-vert/1-tri base filler blades
+  //    so tufts pile up richly with minimal extra triangle cost.
   function buildClusteredGrass(
     seed: number,
     bladeCount: number,
@@ -366,136 +368,192 @@ function workerComputeTerrain(cfg: TerrainWorkerInput): TerrainWorkerOutput {
     heightMax: number,
   ): GrassClumpBuffers {
     var r = rng(seed)
-    var vertsPerBlade = 5
-    var trisPerBlade = 3
-    var positions = new Float32Array(bladeCount * vertsPerBlade * 3)
-    var colors = new Float32Array(bladeCount * vertsPerBlade * 3)
-    var normals = new Float32Array(bladeCount * vertsPerBlade * 3)
-    var uvs = new Float32Array(bladeCount * vertsPerBlade * 2)
-    var indices = new Uint32Array(bladeCount * trisPerBlade * 3)
+    var heroCount = Math.floor(bladeCount * 0.48)
+    var fillerCount = bladeCount - heroCount
+    var totalVerts = heroCount * 5 + fillerCount * 3
+    var totalTris = heroCount * 3 + fillerCount * 1
+    var positions = new Float32Array(totalVerts * 3)
+    var colors = new Float32Array(totalVerts * 3)
+    var normals = new Float32Array(totalVerts * 3)
+    var uvs = new Float32Array(totalVerts * 2)
+    var indices = new Uint32Array(totalTris * 3)
 
-    // Mini-tuft anchor centers so blades burst together in dense overlapping bunches
+    // Mini-tuft anchor centers so blades burst together in thick overlapping piles
     var centers = []
     for (var tc = 0; tc < subTufts; tc++) {
-      var ang = (tc / subTufts) * Math.PI * 2 + r() * 0.7
-      var rad = tc === 0 ? r() * spread * 0.14 : spread * (0.2 + r() * 0.24)
+      var ang = (tc / subTufts) * Math.PI * 2 + r() * 0.65
+      var rad = tc === 0 ? r() * spread * 0.14 : spread * (0.22 + r() * 0.25)
       centers.push([Math.cos(ang) * rad, Math.sin(ang) * rad])
     }
 
     var stages = [
       [0, 1],
-      [0.48, 0.62],
+      [0.48, 0.64],
       [1, 0],
     ]
 
+    var vCursor = 0
+    var iCursor = 0
+
     for (var bl = 0; bl < bladeCount; bl++) {
+      var isHero = bl < heroCount
       var ctr = centers[bl % subTufts]
-      // Tight radial cluster around mini-tuft center (creates lush overlapping grass hair bunches!)
       var ca = r() * Math.PI * 2
-      var crOff = Math.pow(r(), 0.75) * (spread * 0.18)
+      var crOff = Math.pow(r(), 0.72) * (spread * 0.22)
       var ox = ctr[0] + Math.cos(ca) * crOff
       var oz = ctr[1] + Math.sin(ca) * crOff
 
       var lush = r()
-      var seedHead = r() < 0.045
-      var H = lerp(heightMin, heightMax, lush) * (0.88 + r() * 0.3)
-      if (seedHead) H *= 1.24
-      var W = lerp(widthMin, widthMax, r())
+      var seedHead = isHero && r() < 0.055
+      var hScale = isHero ? 1.0 : 0.76
+      var H = lerp(heightMin, heightMax, lush) * hScale * (0.9 + r() * 0.28)
+      if (seedHead) H *= 1.22
+      var W = lerp(widthMin, widthMax, r()) * (isHero ? 1.0 : 1.18)
       var yaw = r() * Math.PI * 2
       var wdx = Math.cos(yaw)
       var wdz = Math.sin(yaw)
 
-      // Blades subtly fan outward from their mini-tuft center while staying predominantly upright
       var fanAngle = ca + (r() - 0.5) * 1.15
       var ldx = Math.cos(fanAngle)
       var ldz = Math.sin(fanAngle)
-      var leanAmt = 0.09 + r() * 0.25
+      var leanAmt = 0.09 + r() * (isHero ? 0.27 : 0.19)
 
-      // Pale sage-mint tips & olive bases matching IMG_9532 reference
-      var cBaseR = lerp(0.28, 0.18, lush)
-      var cBaseG = lerp(0.35, 0.33, lush)
+      // Rich olive bases fading into tall luminous pale-sage tips
+      var cBaseR = lerp(0.26, 0.17, lush)
+      var cBaseG = lerp(0.35, 0.34, lush)
       var cBaseB = lerp(0.14, 0.13, lush)
-      var cTipR = seedHead ? 0.8 : lerp(0.66, 0.48, lush)
-      var cTipG = seedHead ? 0.74 : lerp(0.71, 0.71, lush)
-      var cTipB = seedHead ? 0.46 : lerp(0.45, 0.39, lush)
+      var cTipR = seedHead ? 0.82 : lerp(0.68, 0.49, lush)
+      var cTipG = seedHead ? 0.76 : lerp(0.73, 0.73, lush)
+      var cTipB = seedHead ? 0.46 : lerp(0.46, 0.40, lush)
       var jtR = 0.9 + r() * 0.2
       var jtG = 0.92 + r() * 0.16
       var jtB = 0.9 + r() * 0.18
 
-      var vBase = bl * vertsPerBlade
-      var write = 0
-      for (var s = 0; s < stages.length; s++) {
-        var v = stages[s][0]
-        var wf = stages[s][1]
-        var cx = ox + ldx * leanAmt * H * 0.52 * v * v
-        var cz = oz + ldz * leanAmt * H * 0.52 * v * v
-        var cy = H * v * (1 - 0.12 * leanAmt * v * v)
+      var vBase = vCursor
+      if (isHero) {
+        for (var s = 0; s < stages.length; s++) {
+          var v = stages[s][0]
+          var wf = stages[s][1]
+          var cx = ox + ldx * leanAmt * H * 0.54 * v * v
+          var cz = oz + ldz * leanAmt * H * 0.54 * v * v
+          var cy = H * v * (1 - 0.12 * leanAmt * v * v)
 
-        var cr = lerp(cBaseR, cTipR, v) * jtR
-        var cg = lerp(cBaseG, cTipG, v) * jtG
-        var cb = lerp(cBaseB, cTipB, v) * jtB
+          var cr = lerp(cBaseR, cTipR, v) * jtR
+          var cg = lerp(cBaseG, cTipG, v) * jtG
+          var cb = lerp(cBaseB, cTipB, v) * jtB
 
-        var nyVal = lerp(0.78, 0.97, v)
-        var nh = Math.sqrt(1 - nyVal * nyVal)
-        var nxVal = -ldz * nh
-        var nzVal = ldx * nh
+          var nyVal = lerp(0.78, 0.97, v)
+          var nh = Math.sqrt(1 - nyVal * nyVal)
+          var nxVal = -ldz * nh
+          var nzVal = ldx * nh
 
-        if (wf === 0) {
-          var vTip = vBase + write
-          positions[vTip * 3] = cx
-          positions[vTip * 3 + 1] = cy
-          positions[vTip * 3 + 2] = cz
-          colors[vTip * 3] = cr
-          colors[vTip * 3 + 1] = cg
-          colors[vTip * 3 + 2] = cb
-          normals[vTip * 3] = 0
-          normals[vTip * 3 + 1] = 1
-          normals[vTip * 3 + 2] = 0
-          uvs[vTip * 2] = 0.5
-          uvs[vTip * 2 + 1] = v
-          write++
-        } else {
-          var hw = W * wf * 0.5
-          var vl = vBase + write
-          positions[vl * 3] = cx - wdx * hw
-          positions[vl * 3 + 1] = cy
-          positions[vl * 3 + 2] = cz - wdz * hw
-          colors[vl * 3] = cr
-          colors[vl * 3 + 1] = cg
-          colors[vl * 3 + 2] = cb
-          normals[vl * 3] = nxVal
-          normals[vl * 3 + 1] = nyVal
-          normals[vl * 3 + 2] = nzVal
-          uvs[vl * 2] = 0
-          uvs[vl * 2 + 1] = v
-          write++
+          if (wf === 0) {
+            positions[vCursor * 3] = cx
+            positions[vCursor * 3 + 1] = cy
+            positions[vCursor * 3 + 2] = cz
+            colors[vCursor * 3] = cr
+            colors[vCursor * 3 + 1] = cg
+            colors[vCursor * 3 + 2] = cb
+            normals[vCursor * 3] = 0
+            normals[vCursor * 3 + 1] = 1
+            normals[vCursor * 3 + 2] = 0
+            uvs[vCursor * 2] = 0.5
+            uvs[vCursor * 2 + 1] = v
+            vCursor++
+          } else {
+            var hw = W * wf * 0.5
+            positions[vCursor * 3] = cx - wdx * hw
+            positions[vCursor * 3 + 1] = cy
+            positions[vCursor * 3 + 2] = cz - wdz * hw
+            colors[vCursor * 3] = cr
+            colors[vCursor * 3 + 1] = cg
+            colors[vCursor * 3 + 2] = cb
+            normals[vCursor * 3] = nxVal
+            normals[vCursor * 3 + 1] = nyVal
+            normals[vCursor * 3 + 2] = nzVal
+            uvs[vCursor * 2] = 0
+            uvs[vCursor * 2 + 1] = v
+            vCursor++
 
-          var vr = vBase + write
-          positions[vr * 3] = cx + wdx * hw
-          positions[vr * 3 + 1] = cy
-          positions[vr * 3 + 2] = cz + wdz * hw
-          colors[vr * 3] = cr
-          colors[vr * 3 + 1] = cg
-          colors[vr * 3 + 2] = cb
-          normals[vr * 3] = nxVal
-          normals[vr * 3 + 1] = nyVal
-          normals[vr * 3 + 2] = nzVal
-          uvs[vr * 2] = 1
-          uvs[vr * 2 + 1] = v
-          write++
+            positions[vCursor * 3] = cx + wdx * hw
+            positions[vCursor * 3 + 1] = cy
+            positions[vCursor * 3 + 2] = cz + wdz * hw
+            colors[vCursor * 3] = cr
+            colors[vCursor * 3 + 1] = cg
+            colors[vCursor * 3 + 2] = cb
+            normals[vCursor * 3] = nxVal
+            normals[vCursor * 3 + 1] = nyVal
+            normals[vCursor * 3 + 2] = nzVal
+            uvs[vCursor * 2] = 1
+            uvs[vCursor * 2 + 1] = v
+            vCursor++
+          }
         }
-      }
+        indices[iCursor++] = vBase
+        indices[iCursor++] = vBase + 2
+        indices[iCursor++] = vBase + 1
+        indices[iCursor++] = vBase + 1
+        indices[iCursor++] = vBase + 2
+        indices[iCursor++] = vBase + 3
+        indices[iCursor++] = vBase + 2
+        indices[iCursor++] = vBase + 4
+        indices[iCursor++] = vBase + 3
+      } else {
+        // Dense overlapping 3-vert/1-tri base filler blade
+        var fhw = W * 0.5
+        var bR = cBaseR * jtR
+        var bG = cBaseG * jtG
+        var bB = cBaseB * jtB
+        var tR = cTipR * jtR
+        var tG = cTipG * jtG
+        var tB = cTipB * jtB
+        var tipX = ox + ldx * leanAmt * H * 0.45
+        var tipZ = oz + ldz * leanAmt * H * 0.45
+        var tipY = H * (1 - 0.08 * leanAmt)
 
-      var idxBase = bl * trisPerBlade * 3
-      indices[idxBase + 0] = vBase
-      indices[idxBase + 1] = vBase + 2
-      indices[idxBase + 2] = vBase + 1
-      indices[idxBase + 3] = vBase + 1
-      indices[idxBase + 4] = vBase + 2
-      indices[idxBase + 5] = vBase + 3
-      indices[idxBase + 6] = vBase + 2
-      indices[idxBase + 7] = vBase + 4
-      indices[idxBase + 8] = vBase + 3
+        positions[vCursor * 3] = ox - wdx * fhw
+        positions[vCursor * 3 + 1] = 0
+        positions[vCursor * 3 + 2] = oz - wdz * fhw
+        colors[vCursor * 3] = bR
+        colors[vCursor * 3 + 1] = bG
+        colors[vCursor * 3 + 2] = bB
+        normals[vCursor * 3] = -ldz * 0.45
+        normals[vCursor * 3 + 1] = 0.89
+        normals[vCursor * 3 + 2] = ldx * 0.45
+        uvs[vCursor * 2] = 0
+        uvs[vCursor * 2 + 1] = 0
+        vCursor++
+
+        positions[vCursor * 3] = ox + wdx * fhw
+        positions[vCursor * 3 + 1] = 0
+        positions[vCursor * 3 + 2] = oz + wdz * fhw
+        colors[vCursor * 3] = bR
+        colors[vCursor * 3 + 1] = bG
+        colors[vCursor * 3 + 2] = bB
+        normals[vCursor * 3] = -ldz * 0.45
+        normals[vCursor * 3 + 1] = 0.89
+        normals[vCursor * 3 + 2] = ldx * 0.45
+        uvs[vCursor * 2] = 1
+        uvs[vCursor * 2 + 1] = 0
+        vCursor++
+
+        positions[vCursor * 3] = tipX
+        positions[vCursor * 3 + 1] = tipY
+        positions[vCursor * 3 + 2] = tipZ
+        colors[vCursor * 3] = tR
+        colors[vCursor * 3 + 1] = tG
+        colors[vCursor * 3 + 2] = tB
+        normals[vCursor * 3] = 0
+        normals[vCursor * 3 + 1] = 1
+        normals[vCursor * 3 + 2] = 0
+        uvs[vCursor * 2] = 0.5
+        uvs[vCursor * 2 + 1] = 1
+        vCursor++
+
+        indices[iCursor++] = vBase
+        indices[iCursor++] = vBase + 2
+        indices[iCursor++] = vBase + 1
+      }
     }
 
     return {
@@ -512,20 +570,20 @@ function workerComputeTerrain(cfg: TerrainWorkerInput): TerrainWorkerOutput {
     cfg.meadowBladesPerClump,
     cfg.meadowSpread,
     cfg.meadowSubTufts,
-    0.052,
-    0.084,
-    0.46,
-    1.04,
+    0.064,
+    0.104,
+    0.68,
+    1.48,
   )
   var edgeGrassGeo = buildClusteredGrass(
     202,
     cfg.edgeBladesPerClump,
     cfg.edgeSpread,
     cfg.edgeSubTufts,
-    0.050,
-    0.082,
-    0.44,
-    0.98,
+    0.060,
+    0.098,
+    0.62,
+    1.34,
   )
 
   // Helper to pack TRS matrix (Y-axis rotation + scale + translation) directly into Float32Array
@@ -574,27 +632,27 @@ function workerComputeTerrain(cfg: TerrainWorkerInput): TerrainWorkerOutput {
     return false
   }
 
-  // 4. Static full-map meadow grass matrices (dense & uniform, NO player-following circle!)
-  var cols = Math.floor((cfg.groundW - 4) / cfg.staticGrassCell)
-  var rows = Math.floor((cfg.groundD - 4) / cfg.staticGrassCell)
+  // 4. Static full-map meadow grass matrices filling every green corner out to 0.6 studs from edge
+  var cols = Math.floor((cfg.groundW - 1.2) / cfg.staticGrassCell)
+  var rows = Math.floor((cfg.groundD - 1.2) / cfg.staticGrassCell)
   var meadowTemp = []
   for (var mgz = 0; mgz < rows; mgz++) {
     for (var mgx = 0; mgx < cols; mgx++) {
-      var gxPos = cfg.groundMinX + 2 + (mgx + 0.14 + sr() * 0.72) * cfg.staticGrassCell
-      var gzPos = cfg.groundMinZ + 2 + (mgz + 0.14 + sr() * 0.72) * cfg.staticGrassCell
-      if (getPondLocalDist(gxPos, gzPos) < 1.15) continue
-      if (getPathWeight(gxPos, gzPos) > 0.68) continue
-      if (Math.abs(gxPos) < 6.6 && gzPos > 3.2 && gzPos < 16.8) continue
+      var gxPos = cfg.groundMinX + 0.6 + (mgx + 0.1 + sr() * 0.8) * cfg.staticGrassCell
+      var gzPos = cfg.groundMinZ + 0.6 + (mgz + 0.1 + sr() * 0.8) * cfg.staticGrassCell
+      if (getPondLocalDist(gxPos, gzPos) < 1.09) continue
+      if (getPathWeight(gxPos, gzPos) > 0.78) continue
+      if (Math.abs(gxPos) < 6.0 && gzPos > 3.8 && gzPos < 16.2) continue
       var skipHouse = false
       for (var hh = 0; hh < houses.length; hh++) {
-        if (Math.abs(gxPos - houses[hh][0]) < 10.6 && Math.abs(gzPos - houses[hh][1]) < 10.6) {
+        if (Math.abs(gxPos - houses[hh][0]) < 10.1 && Math.abs(gzPos - houses[hh][1]) < 10.1) {
           skipHouse = true
           break
         }
       }
       if (skipHouse) continue
-      if (Math.hypot(gxPos - cfg.benchX, gzPos - cfg.benchZ) < 2.2) continue
-      meadowTemp.push(gxPos, gzPos, sr() * Math.PI * 2, 0.98 + sr() * 0.28, 0.88 + sr() * 0.34)
+      if (Math.hypot(gxPos - cfg.benchX, gzPos - cfg.benchZ) < 1.95) continue
+      meadowTemp.push(gxPos, gzPos, sr() * Math.PI * 2, 1.02 + sr() * 0.3, 0.94 + sr() * 0.36)
     }
   }
   var meadowCount = meadowTemp.length / 5
@@ -617,7 +675,7 @@ function workerComputeTerrain(cfg: TerrainWorkerInput): TerrainWorkerOutput {
   // 5. Dense path-edge & pond-shore grass matrices
   var edgeTemp = []
   var edgeLen = 0
-  for (var ei = 0; ei < 1100 && edgeLen < cfg.edgeGrassTarget; ei++) {
+  for (var ei = 0; ei < 1450 && edgeLen < cfg.edgeGrassTarget; ei++) {
     var eseg = cfg.pathSegs[ei % cfg.pathSegs.length]
     var et = sr()
     var eside = sr() < 0.5 ? -1 : 1

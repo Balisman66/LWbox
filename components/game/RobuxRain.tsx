@@ -1,20 +1,23 @@
 'use client'
 
 import { useEffect, useMemo, useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { GameEngine } from '@/lib/game/engine'
 import type { TextureBundle } from '@/lib/game/textures'
 import type { RobuxDropRecord } from '@/lib/firebase/adminChat'
+import { computeRobuxDropSpawns, ROBUX_SPAWN_STRIDE } from '@/lib/game/runtimeWorker'
+import { runWhenIdle } from '@/lib/game/cacheCleanup'
 
 interface RainCoin {
   id: string
-  mesh: THREE.Mesh
-  beacon?: THREE.Mesh
   x: number
   y: number
   z: number
   vy: number
+  rotY: number
+  rotZ: number
   groundY: number
   bounced: boolean
   isSingle: boolean
@@ -28,7 +31,8 @@ interface RainCoin {
   collectedAt: number
 }
 
-const COIN_RADIUS_MAX = 11.5
+const MAX_POOL_COINS = 120
+const MAX_POOL_BEACONS = 16
 const RAIN_GRAVITY = 44
 const MAGNET_RADIUS = 10.5
 const SINGLE_MAGNET_RADIUS = 5.5
@@ -38,14 +42,26 @@ const MAGNET_PICKUP = 1.9
 const COIN_LIFETIME = 28
 const SINGLE_DROP_LIFETIME = 90
 
-function deterministicRand(seed: number): number {
-  const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453123
-  return x - Math.floor(x)
+function buildCoinCapsGeometry(): THREE.BufferGeometry {
+  const front = new THREE.CircleGeometry(0.5, 40)
+  front.translate(0, 0, 0.5)
+  const back = new THREE.CircleGeometry(0.5, 40)
+  back.rotateY(Math.PI)
+  back.translate(0, 0, -0.5)
+  const merged = mergeGeometries([front, back], false)
+  front.dispose()
+  back.dispose()
+  if (merged) {
+    merged.computeBoundingSphere()
+    return merged
+  }
+  return new THREE.CircleGeometry(0.5, 40)
 }
 
 /**
- * Lluvia de monedas Robux activada únicamente por el Admin (Drop Robux).
- * Conserva la geometría, textura y animación giratoria clásica de la moneda Robux.
+ * Lluvia de monedas Robux activada únicamente por el Admin (Drop Robux / Sky Rain).
+ * Usa pool InstancedMesh (3 draw calls en total) + Web Worker multihilo + precalentamiento GPU 1x1
+ * para que la primera activación jamás trabe el juego.
  */
 export function RobuxRain({
   engine,
@@ -58,17 +74,22 @@ export function RobuxRain({
   drops: RobuxDropRecord[]
   onCollect: (value: number) => void
 }) {
-  const groupRef = useRef<THREE.Group>(null)
+  const { gl, camera, scene } = useThree()
+  const edgeRef = useRef<THREE.InstancedMesh>(null)
+  const faceRef = useRef<THREE.InstancedMesh>(null)
+  const beaconRef = useRef<THREE.InstancedMesh>(null)
   const seenDropIdsRef = useRef<Set<string>>(new Set())
   const coinsRef = useRef<RainCoin[]>([])
   const onCollectRef = useRef(onCollect)
   onCollectRef.current = onCollect
+  const dummy = useMemo(() => new THREE.Object3D(), [])
 
   const shared = useMemo(() => {
-    const geo = new THREE.CylinderGeometry(0.5, 0.5, 1, 40)
-    geo.rotateX(Math.PI / 2)
+    const edgeGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 40, 1, true)
+    edgeGeo.rotateX(Math.PI / 2)
+    const faceGeo = buildCoinCapsGeometry()
 
-    const edge = new THREE.MeshStandardMaterial({
+    const edgeMat = new THREE.MeshStandardMaterial({
       color: '#e2a514',
       emissive: '#6e4600',
       emissiveIntensity: 0.35,
@@ -76,7 +97,7 @@ export function RobuxRain({
       metalness: 0.75,
       envMapIntensity: 1.1,
     })
-    const face = new THREE.MeshStandardMaterial({
+    const faceMat = new THREE.MeshStandardMaterial({
       map: textures.robux,
       emissive: '#ffffff',
       emissiveMap: textures.robux,
@@ -96,125 +117,167 @@ export function RobuxRain({
       side: THREE.DoubleSide,
     })
 
-    return { geo, mats: [edge, face, face] as THREE.Material[], edge, face, beaconGeo, beaconMat }
+    return { edgeGeo, faceGeo, edgeMat, faceMat, beaconGeo, beaconMat }
   }, [textures.robux])
 
+  // Pre-compila shaders y sube textura Robux a la GPU en idle con target 1x1 invisible
   useEffect(() => {
-    const group = groupRef.current
-    return () => {
-      for (const c of coinsRef.current) {
-        group?.remove(c.mesh)
-        if (c.beacon) group?.remove(c.beacon)
+    const cancel = runWhenIdle(() => {
+      try {
+        if (textures.robux) gl.initTexture(textures.robux)
+        const rt = new THREE.WebGLRenderTarget(1, 1)
+        const warmScene = new THREE.Scene()
+        warmScene.environment = scene.environment
+        const hemi = new THREE.HemisphereLight('#ffffff', '#444444', 1)
+        const dir = new THREE.DirectionalLight('#ffffff', 1.2)
+        dir.position.set(2, 4, 3)
+        warmScene.add(hemi, dir)
+
+        const warmCam = new THREE.PerspectiveCamera(45, 1, 0.1, 100)
+        warmCam.position.set(0, 0, 6)
+        warmCam.lookAt(0, 0, 0)
+
+        const wEdge = new THREE.InstancedMesh(shared.edgeGeo, shared.edgeMat, 1)
+        const wFace = new THREE.InstancedMesh(shared.faceGeo, shared.faceMat, 1)
+        const wBeacon = new THREE.InstancedMesh(shared.beaconGeo, shared.beaconMat, 1)
+        wEdge.setMatrixAt(0, new THREE.Matrix4())
+        wFace.setMatrixAt(0, new THREE.Matrix4())
+        wBeacon.setMatrixAt(0, new THREE.Matrix4())
+        wEdge.instanceMatrix.needsUpdate = true
+        wFace.instanceMatrix.needsUpdate = true
+        wBeacon.instanceMatrix.needsUpdate = true
+        warmScene.add(wEdge, wFace, wBeacon)
+
+        const prevTarget = gl.getRenderTarget()
+        const prevAutoClear = gl.autoClear
+        try {
+          gl.compile(warmScene, warmCam)
+          gl.setRenderTarget(rt)
+          gl.autoClear = true
+          gl.render(warmScene, warmCam)
+        } finally {
+          gl.setRenderTarget(prevTarget)
+          gl.autoClear = prevAutoClear
+          rt.dispose()
+          wEdge.dispose()
+          wFace.dispose()
+          wBeacon.dispose()
+        }
+      } catch {
+        // Fallback harmlessly if context lost
       }
+    }, 1200)
+
+    return () => {
+      cancel()
       coinsRef.current = []
-      shared.geo.dispose()
-      shared.edge.dispose()
-      shared.face.dispose()
+      shared.edgeGeo.dispose()
+      shared.faceGeo.dispose()
+      shared.edgeMat.dispose()
+      shared.faceMat.dispose()
       shared.beaconGeo.dispose()
       shared.beaconMat.dispose()
     }
-  }, [shared])
+  }, [gl, camera, scene, shared, textures.robux])
 
+  // Calcula spawns de Drop Robux en Web Worker multihilo sin congelar la escena
   useEffect(() => {
-    const group = groupRef.current
-    if (!group) return
+    let cancelled = false
 
     for (const drop of drops) {
       if (seenDropIdsRef.current.has(drop.id)) continue
       seenDropIdsRef.current.add(drop.id)
 
       const count = Math.max(1, Math.min(30, Math.round(drop.count)))
-      const seedBase = drop.id.split('').reduce((a, ch) => a + ch.charCodeAt(0), 0)
-
-      const isSingleRandom = count === 1
-
-      for (let i = 0; i < count; i++) {
-        const r1 = deterministicRand(seedBase + i * 3.17)
-        const r2 = deterministicRand(seedBase + i * 7.73)
-        const r3 = deterministicRand(seedBase + i * 13.31)
-
-        // Multi-coin Sky Rain keeps its original behavior (first 2 coins drop right on head, rest in 0..11.5 ring).
-        // Single random coin drops exactly at the chosen far-away spot.
-        const angle = r1 * Math.PI * 2
-        const radius = isSingleRandom || i < 2 ? 0 : Math.sqrt(r2) * COIN_RADIUS_MAX
-
-        const x = drop.x + Math.cos(angle) * radius
-        const z = drop.z + Math.sin(angle) * radius
-        const startY = isSingleRandom ? drop.y + 24 : drop.y + 18 + i * 0.45 + r3 * 14
-        const groundY = isSingleRandom ? drop.y + 1.8 : drop.y - 0.4
-
-        const mesh = new THREE.Mesh(shared.geo, shared.mats)
-        mesh.position.set(x, startY, z)
-        mesh.scale.set(2.4, 2.4, 0.42)
-        mesh.rotation.y = r1 * Math.PI * 2
-        mesh.castShadow = false
-        mesh.receiveShadow = false
-        group.add(mesh)
-
-        let beacon: THREE.Mesh | undefined
-        if (isSingleRandom) {
-          beacon = new THREE.Mesh(shared.beaconGeo, shared.beaconMat)
-          beacon.position.set(x, groundY + 19, z)
-          group.add(beacon)
-        }
-
-        coinsRef.current.push({
-          id: `${drop.id}_${i}`,
-          mesh,
-          beacon,
-          x,
-          y: startY,
-          z,
-          vy: -2 - r3 * 6,
-          groundY,
-          bounced: false,
-          isSingle: isSingleRandom,
-          value: Math.max(1, Math.min(100, Math.round(drop.valuePerCoin))),
-          bornAt: engine.clock,
-          lifetime: isSingleRandom ? SINGLE_DROP_LIFETIME : COIN_LIFETIME,
-          phase: r2 * Math.PI * 2,
-          attract: false,
-          attractSpeed: 0,
-          collected: false,
-          collectedAt: -1,
-        })
-      }
+      void computeRobuxDropSpawns(drop.id, drop.x, drop.y, drop.z, count, drop.valuePerCoin).then(
+        (buf) => {
+          if (cancelled) return
+          const spawnCount = Math.floor(buf.length / ROBUX_SPAWN_STRIDE)
+          for (let i = 0; i < spawnCount; i++) {
+            if (coinsRef.current.length >= MAX_POOL_COINS) {
+              coinsRef.current.shift()
+            }
+            const o = i * ROBUX_SPAWN_STRIDE
+            const isSingle = buf[o + 7] > 0.5
+            coinsRef.current.push({
+              id: `${drop.id}_${i}`,
+              x: buf[o + 0],
+              y: buf[o + 1],
+              z: buf[o + 2],
+              groundY: buf[o + 3],
+              vy: buf[o + 4],
+              rotY: buf[o + 5],
+              rotZ: 0,
+              phase: buf[o + 6],
+              isSingle,
+              value: buf[o + 8],
+              bornAt: engine.clock,
+              lifetime: isSingle ? SINGLE_DROP_LIFETIME : COIN_LIFETIME,
+              bounced: false,
+              attract: false,
+              attractSpeed: 0,
+              collected: false,
+              collectedAt: -1,
+            })
+          }
+        },
+      )
     }
-  }, [drops, engine, shared])
+
+    return () => {
+      cancelled = true
+    }
+  }, [drops, engine])
 
   useFrame((_, rawDt) => {
-    const dt = Math.min(Math.max(rawDt, 0), 0.05)
-    const group = groupRef.current
-    if (!group || coinsRef.current.length === 0) return
+    const edgeMesh = edgeRef.current
+    const faceMesh = faceRef.current
+    const beaconMesh = beaconRef.current
+    if (!edgeMesh || !faceMesh || !beaconMesh) return
 
+    const coins = coinsRef.current
+    if (coins.length === 0) {
+      if (edgeMesh.count !== 0) {
+        edgeMesh.count = 0
+        faceMesh.count = 0
+        beaconMesh.count = 0
+      }
+      return
+    }
+
+    const dt = Math.min(Math.max(rawDt, 0), 0.05)
     const px = engine.pos.x
     const py = engine.pos.y
     const pz = engine.pos.z
     const clock = engine.clock
     const keep: RainCoin[] = []
+    let coinIdx = 0
+    let beaconIdx = 0
 
-    for (const c of coinsRef.current) {
+    for (let i = 0; i < coins.length; i++) {
+      const c = coins[i]
       const age = clock - c.bornAt
 
       if (c.collected) {
         const t = clock - c.collectedAt
         if (t < 0.2) {
           const k = Math.max(0.02, 1 - t / 0.2)
-          c.mesh.scale.set(2.4 * k, 2.4 * k, 0.42 * k)
-          c.mesh.rotation.y += dt * 28
+          c.rotY += dt * 28
+          if (coinIdx < MAX_POOL_COINS) {
+            dummy.position.set(c.x, c.y, c.z)
+            dummy.rotation.set(0, c.rotY, c.rotZ)
+            dummy.scale.set(2.4 * k, 2.4 * k, 0.42 * k)
+            dummy.updateMatrix()
+            edgeMesh.setMatrixAt(coinIdx, dummy.matrix)
+            faceMesh.setMatrixAt(coinIdx, dummy.matrix)
+            coinIdx++
+          }
           keep.push(c)
-        } else {
-          group.remove(c.mesh)
-          if (c.beacon) group.remove(c.beacon)
         }
         continue
       }
 
-      if (age > c.lifetime) {
-        group.remove(c.mesh)
-        if (c.beacon) group.remove(c.beacon)
-        continue
-      }
+      if (age > c.lifetime) continue
 
       if (c.attract) {
         const dx = px - c.x
@@ -236,7 +299,6 @@ export function RobuxRain({
           c.z += (dz / dist) * step
         }
       } else {
-        // Sky rain fall with gentle single bounce then levitation
         if (c.y > c.groundY || c.vy > 0) {
           c.vy -= RAIN_GRAVITY * dt
           c.y += c.vy * dt
@@ -268,21 +330,61 @@ export function RobuxRain({
         }
       }
 
-      c.mesh.position.set(c.x, c.y, c.z)
-      // Fade gentle blink in last 3 seconds before despawn
       const visible = age > c.lifetime - 3 ? Math.floor(clock * 10) % 2 === 0 : true
-      c.mesh.visible = visible
-      if (c.beacon) {
-        c.beacon.visible = visible && !c.attract
-        c.beacon.position.set(c.x, c.groundY + 19, c.z)
+      c.rotY += dt * (c.attract ? 26 : 3.2)
+      c.rotZ = c.attract ? Math.sin(clock * 32 + c.phase) * 0.16 : 0
+
+      if (visible && coinIdx < MAX_POOL_COINS) {
+        dummy.position.set(c.x, c.y, c.z)
+        dummy.rotation.set(0, c.rotY, c.rotZ)
+        dummy.scale.set(2.4, 2.4, 0.42)
+        dummy.updateMatrix()
+        edgeMesh.setMatrixAt(coinIdx, dummy.matrix)
+        faceMesh.setMatrixAt(coinIdx, dummy.matrix)
+        coinIdx++
       }
-      c.mesh.rotation.y += dt * (c.attract ? 26 : 3.2)
-      c.mesh.rotation.z = c.attract ? Math.sin(clock * 32 + c.phase) * 0.16 : 0
+
+      if (visible && c.isSingle && !c.attract && beaconIdx < MAX_POOL_BEACONS) {
+        dummy.position.set(c.x, c.groundY + 19, c.z)
+        dummy.rotation.set(0, 0, 0)
+        dummy.scale.set(1, 1, 1)
+        dummy.updateMatrix()
+        beaconMesh.setMatrixAt(beaconIdx, dummy.matrix)
+        beaconIdx++
+      }
+
       keep.push(c)
     }
 
     coinsRef.current = keep
+    edgeMesh.count = coinIdx
+    faceMesh.count = coinIdx
+    beaconMesh.count = beaconIdx
+    edgeMesh.instanceMatrix.needsUpdate = true
+    faceMesh.instanceMatrix.needsUpdate = true
+    beaconMesh.instanceMatrix.needsUpdate = true
   })
 
-  return <group ref={groupRef} />
+  return (
+    <group>
+      <instancedMesh
+        ref={edgeRef}
+        args={[shared.edgeGeo, shared.edgeMat, MAX_POOL_COINS]}
+        count={0}
+        frustumCulled={false}
+      />
+      <instancedMesh
+        ref={faceRef}
+        args={[shared.faceGeo, shared.faceMat, MAX_POOL_COINS]}
+        count={0}
+        frustumCulled={false}
+      />
+      <instancedMesh
+        ref={beaconRef}
+        args={[shared.beaconGeo, shared.beaconMat, MAX_POOL_BEACONS]}
+        count={0}
+        frustumCulled={false}
+      />
+    </group>
+  )
 }

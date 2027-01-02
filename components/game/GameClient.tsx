@@ -8,7 +8,8 @@ import { runLuaWorld } from '@/lib/lua/runtime'
 import { createTextureBundle, type TextureBundle } from '@/lib/game/textures'
 import { loadAppleAsset, type AppleAsset } from '@/lib/game/apple'
 import { playSfx, unlockAudio } from '@/lib/game/sfx'
-import { clearRegenerableCachesOnLaunch } from '@/lib/game/cacheCleanup'
+import { clearRegenerableCachesOnLaunch, runWhenIdle } from '@/lib/game/cacheCleanup'
+import { prewarmRuntimeWorker } from '@/lib/game/runtimeWorker'
 import { characterById, type CharacterId } from '@/lib/game/characters'
 import {
   getShopItem,
@@ -107,6 +108,7 @@ import {
   adminSaveWorldSettings,
   DEFAULT_WORLD_SETTINGS,
   subscribeWorldSettings,
+  type HousesTheme,
   type TerrainTheme,
   type TreesTheme,
   type WorldSettings,
@@ -241,6 +243,9 @@ export default function GameClient() {
   useEffect(() => {
     clearRegenerableCachesOnLaunch()
     unlockAudio()
+    const cancelWarmWorker = runWhenIdle(() => {
+      prewarmRuntimeWorker()
+    }, 900)
     const blockSelect = (e: Event) => {
       const target = e.target as HTMLElement | null
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return
@@ -254,6 +259,7 @@ export default function GameClient() {
     document.addEventListener('selectstart', blockSelect, { capture: true })
     document.addEventListener('contextmenu', blockContext, { capture: true })
     return () => {
+      cancelWarmWorker()
       document.removeEventListener('selectstart', blockSelect, { capture: true })
       document.removeEventListener('contextmenu', blockContext, { capture: true })
     }
@@ -987,7 +993,11 @@ export default function GameClient() {
       (settings) => {
         startTransition(() => {
           setWorldSettings((prev) =>
-            prev.terrain === settings.terrain && prev.trees === settings.trees ? prev : settings,
+            prev.terrain === settings.terrain &&
+            prev.trees === settings.trees &&
+            prev.houses === settings.houses
+              ? prev
+              : settings,
           )
         })
       },
@@ -1756,16 +1766,18 @@ export default function GameClient() {
   }, [])
 
   const handleAdminSetWorldTheme = useCallback(
-    async (next: { terrain: TerrainTheme; trees: TreesTheme }) => {
+    async (next: { terrain: TerrainTheme; trees: TreesTheme; houses: HousesTheme }) => {
       const u = userRef.current
       if (!u || !isAdminUser(u)) return
       setAdminBusy(true)
       // Aplica con startTransition sin bloquear controles ni render, y persiste en Firestore para todos
       startTransition(() => {
         setWorldSettings((prev) =>
-          prev.terrain === next.terrain && prev.trees === next.trees
+          prev.terrain === next.terrain &&
+          prev.trees === next.trees &&
+          prev.houses === next.houses
             ? prev
-            : { ...prev, terrain: next.terrain, trees: next.trees },
+            : { ...prev, terrain: next.terrain, trees: next.trees, houses: next.houses },
         )
       })
       try {
@@ -1773,8 +1785,9 @@ export default function GameClient() {
         playSfx('win')
         const tLabel = next.terrain === 'organic' ? 'Orgánico Vivo' : 'Default'
         const trLabel = next.trees === 'sakura' ? 'Sakura Místico' : 'Default'
+        const hLabel = next.houses === 'mushroom' ? 'HongoFantasy' : 'Default'
         setToast({
-          text: `Mundo guardado: Terreno ${tLabel} · Árboles ${trLabel}`,
+          text: `Mundo guardado: Terreno ${tLabel} · Árboles ${trLabel} · Casas ${hLabel}`,
           id: ++toastId.current,
         })
       } catch (err) {
@@ -1793,10 +1806,12 @@ export default function GameClient() {
   )
 
   const handleToggleChat = useCallback(() => {
-    setChatOpen((prev) => {
-      const next = !prev
-      if (next) setChatUnread(0)
-      return next
+    startTransition(() => {
+      setChatOpen((prev) => {
+        const next = !prev
+        if (next) setChatUnread(0)
+        return next
+      })
     })
   }, [])
 
@@ -2103,6 +2118,7 @@ export default function GameClient() {
               weather={weather}
               terrainTheme={worldSettings.terrain}
               treesTheme={worldSettings.trees}
+              housesTheme={worldSettings.houses}
             />
           </Canvas>
         </div>

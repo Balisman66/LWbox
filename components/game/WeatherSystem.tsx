@@ -7,6 +7,43 @@ import type { GameEngine } from '@/lib/game/engine'
 import { loadCachedTexture } from '@/lib/game/glbCache'
 import { runWhenIdle } from '@/lib/game/cacheCleanup'
 
+/**
+ * Forces strict WebGL2/ANGLE/Metal GPU drivers to actually upload textures, build mipmaps,
+ * and finish compiling the vertex/fragment shader pipeline invisibly in a 1x1 offscreen
+ * render target BEFORE the user switches weather or rotates the camera toward the Moon.
+ */
+function gpuWarmObjects(
+  gl: THREE.WebGLRenderer,
+  objects: THREE.Object3D[],
+  textures: THREE.Texture[] = [],
+): void {
+  let rt: THREE.WebGLRenderTarget | null = null
+  const prevTarget = gl.getRenderTarget()
+  const prevAutoClear = gl.autoClear
+  try {
+    for (const tex of textures) gl.initTexture(tex)
+    rt = new THREE.WebGLRenderTarget(1, 1)
+    const warmScene = new THREE.Scene()
+    const warmCam = new THREE.PerspectiveCamera(45, 1, 0.1, 200)
+    warmCam.position.set(0, 0, 12)
+    warmCam.lookAt(0, 0, 0)
+    for (const obj of objects) {
+      obj.position.set(0, 0, 0)
+      warmScene.add(obj)
+    }
+    gl.compile(warmScene, warmCam)
+    gl.setRenderTarget(rt)
+    gl.autoClear = true
+    gl.render(warmScene, warmCam)
+  } catch {
+    // Ignore context loss / unsupported driver quirks
+  } finally {
+    gl.setRenderTarget(prevTarget)
+    gl.autoClear = prevAutoClear
+    rt?.dispose()
+  }
+}
+
 const MOON_ALBEDO_URL = '/roblox/textures/moon-albedo.jpg'
 const MOON_BUMP_URL = '/roblox/textures/moon-bump.jpg'
 
@@ -144,12 +181,21 @@ function RainEffect({ engine, active }: { engine: GameEngine; active: boolean })
     [],
   )
 
+  const { gl } = useThree()
   useEffect(() => {
+    const cancel = runWhenIdle(() => {
+      const m = new THREE.InstancedMesh(geo, mat, 1)
+      m.setMatrixAt(0, new THREE.Matrix4())
+      m.instanceMatrix.needsUpdate = true
+      gpuWarmObjects(gl, [m])
+      m.dispose()
+    }, 800)
     return () => {
+      cancel()
       geo.dispose()
       mat.dispose()
     }
-  }, [geo, mat])
+  }, [gl, geo, mat])
 
   useFrame((_, rawDt) => {
     if (!active) return
@@ -216,12 +262,21 @@ function SnowEffect({ engine, active }: { engine: GameEngine; active: boolean })
     [],
   )
 
+  const { gl } = useThree()
   useEffect(() => {
+    const cancel = runWhenIdle(() => {
+      const m = new THREE.InstancedMesh(geo, mat, 1)
+      m.setMatrixAt(0, new THREE.Matrix4())
+      m.instanceMatrix.needsUpdate = true
+      gpuWarmObjects(gl, [m])
+      m.dispose()
+    }, 900)
     return () => {
+      cancel()
       geo.dispose()
       mat.dispose()
     }
-  }, [geo, mat])
+  }, [gl, geo, mat])
 
   useFrame((_, rawDt) => {
     if (!active) return
@@ -253,6 +308,7 @@ function SnowEffect({ engine, active }: { engine: GameEngine; active: boolean })
 }
 
 function NightSky({ engine, active }: { engine: GameEngine; active: boolean }) {
+  const { gl } = useThree()
   const groupRef = useRef<THREE.Group>(null)
   const starsMatRef = useRef<THREE.PointsMaterial>(null)
   const [moonTex, setMoonTex] = useState<[THREE.Texture, THREE.Texture] | null>(null)
@@ -331,14 +387,35 @@ function NightSky({ engine, active }: { engine: GameEngine; active: boolean }) {
   }, [starsGeo])
 
   useEffect(() => {
-    if (!moonAssets) return
+    if (!moonAssets || !moonTex) return
+    const [albedo, bump] = moonTex
+    // Pre-sube albedo/bump NASA LROC y compila el shader lunar + corona en un frame invisible 1x1
+    // para que girar la camara hacia la luna por primera vez tenga 0ms de tiron.
+    const cancel = runWhenIdle(() => {
+      const warmMoon = new THREE.Mesh(moonAssets.geo, moonAssets.mat)
+      warmMoon.scale.setScalar(0.15)
+      const warmHalo = new THREE.Sprite(moonAssets.haloMat)
+      warmHalo.scale.set(4, 4, 1)
+      const warmStarsMat = new THREE.PointsMaterial({
+        color: '#e2eeff',
+        size: 2.2,
+        sizeAttenuation: true,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+      })
+      const warmStars = new THREE.Points(starsGeo, warmStarsMat)
+      gpuWarmObjects(gl, [warmMoon, warmHalo, warmStars], [albedo, bump, moonAssets.haloTex])
+      warmStarsMat.dispose()
+    }, 600)
     return () => {
+      cancel()
       moonAssets.mat.dispose()
       moonAssets.haloTex.dispose()
       moonAssets.haloMat.dispose()
       moonAssets.geo.dispose()
     }
-  }, [moonAssets])
+  }, [gl, moonAssets, moonTex, starsGeo])
 
   useFrame((state) => {
     if (!active) return
@@ -475,11 +552,13 @@ function MatrixRainEffect({ engine, active }: { engine: GameEngine; active: bool
     }
   }, [])
 
-  // Calentamiento asincrono en tandas cortas para completar la cascada sin congelar el hilo principal
+  const { gl } = useThree()
+  // Calentamiento asincrono en tandas cortas + pre-compilacion GPU invisible 1x1
   useEffect(() => {
     let cancelled = false
     let rafId = 0
     let remaining = 22
+    let gpuWarmed = false
     const warmChunk = () => {
       if (cancelled || remaining <= 0) return
       const { size, fontSize, cols, rows, ctx, drops, speeds, lastChars, texture } = state
@@ -505,6 +584,16 @@ function MatrixRainEffect({ engine, active }: { engine: GameEngine; active: bool
       }
       remaining -= batch
       texture.needsUpdate = true
+      if (!gpuWarmed && remaining <= 10) {
+        gpuWarmed = true
+        const wNear = new THREE.Mesh(state.cylNear, state.matNear)
+        const wMid = new THREE.Mesh(state.cylMid, state.matMid)
+        const wFar = new THREE.Mesh(state.cylFar, state.matFar)
+        wNear.scale.setScalar(0.08)
+        wMid.scale.setScalar(0.05)
+        wFar.scale.setScalar(0.03)
+        gpuWarmObjects(gl, [wNear, wMid, wFar], [state.texture])
+      }
       if (remaining > 0) rafId = window.requestAnimationFrame(warmChunk)
     }
     rafId = window.requestAnimationFrame(warmChunk)
@@ -519,7 +608,7 @@ function MatrixRainEffect({ engine, active }: { engine: GameEngine; active: bool
       state.cylMid.dispose()
       state.cylFar.dispose()
     }
-  }, [state])
+  }, [gl, state])
 
   useFrame((_, rawDt) => {
     if (!active) return
@@ -614,7 +703,8 @@ export function WeatherSystem({
   }, [mode, seenModes])
 
   useEffect(() => {
-    const order = ['rain', 'snow', 'night', 'matrix'] as const
+    // Primero precalentamos 'night' (texturas NASA LROC + shader lunar) para eliminar tirones al mirar la luna
+    const order = ['night', 'rain', 'snow', 'matrix'] as const
     let idx = 0
     let cancelIdle: (() => void) | null = null
     let timer = 0
@@ -624,11 +714,11 @@ export function WeatherSystem({
       const key = order[idx++]
       cancelIdle = runWhenIdle(() => {
         setSeenModes((prev) => (prev[key] ? prev : { ...prev, [key]: true }))
-        timer = window.setTimeout(warmNext, 450)
-      }, 1800)
+        timer = window.setTimeout(warmNext, 320)
+      }, 1000)
     }
 
-    timer = window.setTimeout(warmNext, 1600)
+    timer = window.setTimeout(warmNext, 850)
     return () => {
       window.clearTimeout(timer)
       if (cancelIdle) cancelIdle()

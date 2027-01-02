@@ -13,12 +13,15 @@ import { RobuxRain } from './RobuxRain'
 import { Avatar, type AvatarHandle } from './Avatar'
 import { ClassicAvatar } from './ClassicAvatar'
 import { ClassicHouse, SpawnPad } from './ClassicScenery'
+import { BaseplateWall } from './BaseplateWall'
+import { ParkourStairs } from './ParkourStairs'
+import { MushroomHouses } from './MushroomHouses'
 import { Guest666 } from './Guest666'
 import { LocalOverheadTag } from './OverheadTag'
 import { RemotePlayers } from './RemotePlayers'
 import { Trees } from './Trees'
 import { WorldEnvironment } from './WorldEnvironment'
-import type { TerrainTheme, TreesTheme } from '@/lib/firebase/worldSettings'
+import type { HousesTheme, TerrainTheme, TreesTheme } from '@/lib/firebase/worldSettings'
 import type { RemotePlayer } from '@/lib/firebase/presence'
 import { getShopItem, type EquippedGear } from '@/lib/shop/catalog'
 import { WeatherSystem, type WeatherMode } from './WeatherSystem'
@@ -55,6 +58,7 @@ interface Props {
   weather?: WeatherMode
   terrainTheme?: TerrainTheme
   treesTheme?: TreesTheme
+  housesTheme?: HousesTheme
 }
 
 // Altura del punto de mira respecto al centro del jugador: la camara de Roblox sigue la cabeza, no el torso
@@ -194,6 +198,7 @@ export function Scene({
   weather = 'day',
   terrainTheme = 'default',
   treesTheme = 'default',
+  housesTheme = 'default',
 }: Props) {
   const { camera, scene } = useThree()
   const meshes = useRef(new Map<number, THREE.Object3D>())
@@ -497,9 +502,12 @@ export function Scene({
         drops={robuxDrops}
         onCollect={(value) => onCollectRobuxDrop?.(value)}
       />
+      <BaseplateWall />
+      <ParkourStairs />
+      <MushroomHouses active={housesTheme === 'mushroom'} />
       <Suspense fallback={null}>
         <SpawnPad />
-        <ClassicHouse />
+        <ClassicHouse visible={housesTheme === 'default'} />
         {character !== 'emo' && character !== 'emo-girl' && (
           <ClassicAvatar
             engine={engine}

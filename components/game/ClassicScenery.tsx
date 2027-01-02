@@ -46,7 +46,7 @@ export function SpawnPad() {
   return <primitive object={model} position={[0, SPAWN_PAD_Y, SPAWN_PAD_XZ]} />
 }
 
-export function ClassicHouse() {
+export function ClassicHouse({ visible = true }: { visible?: boolean }) {
   const gltf = useLoader(GLTFLoader, HOUSE_URL)
   const models = useMemo(() => {
     gltf.scene.traverse((o) => {
@@ -63,7 +63,7 @@ export function ClassicHouse() {
   }, [gltf])
 
   return (
-    <group>
+    <group visible={visible}>
       {CLASSIC_HOUSES.map((house, i) => (
         <primitive
           key={i}

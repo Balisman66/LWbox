@@ -5,6 +5,7 @@ import {
   CloudRain,
   Compass,
   Gift,
+  Home,
   Mountain,
   RefreshCw,
   Shield,
@@ -18,7 +19,7 @@ import {
 } from 'lucide-react'
 import { SHOP_CATALOG, type ShopItem } from '@/lib/shop/catalog'
 import type { RemotePlayer } from '@/lib/firebase/presence'
-import type { TerrainTheme, TreesTheme, WorldSettings } from '@/lib/firebase/worldSettings'
+import type { HousesTheme, TerrainTheme, TreesTheme, WorldSettings } from '@/lib/firebase/worldSettings'
 import { VerifiedBadge } from './OverheadTag'
 
 export function AdminMenu({
@@ -54,7 +55,7 @@ export function AdminMenu({
   onToggleCommands: (target: RemotePlayer, enabled: boolean) => void
   onKillPlayer: (target: RemotePlayer) => void
   worldSettings: WorldSettings
-  onSetWorldTheme: (next: { terrain: TerrainTheme; trees: TreesTheme }) => void
+  onSetWorldTheme: (next: { terrain: TerrainTheme; trees: TreesTheme; houses: HousesTheme }) => void
 }) {
   // Merge live onlinePlayers over fetched directory so HP/zone/level stay fresh
   const mergedPlayers = useMemo(() => {
@@ -223,7 +224,7 @@ export function AdminMenu({
                 <div>
                   <h3 className="flex items-center gap-1.5 font-display text-sm font-extrabold text-pink-200">
                     <Sparkles className="h-4 w-4 text-pink-300" aria-hidden />
-                    Mundo Permanente (Terreno &amp; Árboles)
+                    Mundo Permanente (Terreno, Árboles &amp; Casas)
                   </h3>
                   <p className="mt-0.5 text-[11px] font-semibold text-white/65">
                     Guarda cambios globales en Firestore para todos los jugadores al instante o regresa al estilo default.
@@ -231,15 +232,20 @@ export function AdminMenu({
                 </div>
                 <button
                   type="button"
-                  disabled={busy || (worldSettings.terrain === 'default' && worldSettings.trees === 'default')}
-                  onClick={() => onSetWorldTheme({ terrain: 'default', trees: 'default' })}
+                  disabled={
+                    busy ||
+                    (worldSettings.terrain === 'default' &&
+                      worldSettings.trees === 'default' &&
+                      worldSettings.houses === 'default')
+                  }
+                  onClick={() => onSetWorldTheme({ terrain: 'default', trees: 'default', houses: 'default' })}
                   className="rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-extrabold text-white/90 transition hover:bg-white/20 disabled:opacity-40"
                 >
                   Restaurar Default
                 </button>
               </div>
 
-              <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                 <div className="rounded-xl border border-white/10 bg-slate-950/55 p-2.5">
                   <p className="mb-2 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wide text-emerald-300">
                     <Mountain className="h-3.5 w-3.5" aria-hidden />
@@ -249,8 +255,14 @@ export function AdminMenu({
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => onSetWorldTheme({ terrain: 'default', trees: worldSettings.trees })}
-                      className={`rounded-lg px-2.5 py-2 text-xs font-extrabold transition ${
+                      onClick={() =>
+                        onSetWorldTheme({
+                          terrain: 'default',
+                          trees: worldSettings.trees,
+                          houses: worldSettings.houses,
+                        })
+                      }
+                      className={`rounded-lg px-2 py-2 text-xs font-extrabold transition ${
                         worldSettings.terrain === 'default'
                           ? 'bg-emerald-500 text-slate-950 shadow'
                           : 'bg-white/5 text-white/75 hover:bg-white/15'
@@ -261,8 +273,14 @@ export function AdminMenu({
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => onSetWorldTheme({ terrain: 'organic', trees: worldSettings.trees })}
-                      className={`rounded-lg px-2.5 py-2 text-xs font-extrabold transition ${
+                      onClick={() =>
+                        onSetWorldTheme({
+                          terrain: 'organic',
+                          trees: worldSettings.trees,
+                          houses: worldSettings.houses,
+                        })
+                      }
+                      className={`rounded-lg px-2 py-2 text-xs font-extrabold transition ${
                         worldSettings.terrain === 'organic'
                           ? 'bg-emerald-400 text-slate-950 shadow-[0_0_12px_rgba(52,211,153,0.45)]'
                           : 'bg-white/5 text-white/75 hover:bg-white/15'
@@ -282,8 +300,14 @@ export function AdminMenu({
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => onSetWorldTheme({ terrain: worldSettings.terrain, trees: 'default' })}
-                      className={`rounded-lg px-2.5 py-2 text-xs font-extrabold transition ${
+                      onClick={() =>
+                        onSetWorldTheme({
+                          terrain: worldSettings.terrain,
+                          trees: 'default',
+                          houses: worldSettings.houses,
+                        })
+                      }
+                      className={`rounded-lg px-2 py-2 text-xs font-extrabold transition ${
                         worldSettings.trees === 'default'
                           ? 'bg-pink-400 text-slate-950 shadow'
                           : 'bg-white/5 text-white/75 hover:bg-white/15'
@@ -294,14 +318,65 @@ export function AdminMenu({
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => onSetWorldTheme({ terrain: worldSettings.terrain, trees: 'sakura' })}
-                      className={`rounded-lg px-2.5 py-2 text-xs font-extrabold transition ${
+                      onClick={() =>
+                        onSetWorldTheme({
+                          terrain: worldSettings.terrain,
+                          trees: 'sakura',
+                          houses: worldSettings.houses,
+                        })
+                      }
+                      className={`rounded-lg px-2 py-2 text-xs font-extrabold transition ${
                         worldSettings.trees === 'sakura'
                           ? 'bg-gradient-to-r from-pink-300 to-rose-400 text-slate-950 shadow-[0_0_12px_rgba(244,114,182,0.55)]'
                           : 'bg-white/5 text-white/75 hover:bg-white/15'
                       }`}
                     >
                       Sakura Místico
+                    </button>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-white/10 bg-slate-950/55 p-2.5">
+                  <p className="mb-2 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wide text-rose-300">
+                    <Home className="h-3.5 w-3.5" aria-hidden />
+                    Casas
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        onSetWorldTheme({
+                          terrain: worldSettings.terrain,
+                          trees: worldSettings.trees,
+                          houses: 'default',
+                        })
+                      }
+                      className={`rounded-lg px-2 py-2 text-xs font-extrabold transition ${
+                        worldSettings.houses === 'default'
+                          ? 'bg-amber-400 text-slate-950 shadow'
+                          : 'bg-white/5 text-white/75 hover:bg-white/15'
+                      }`}
+                    >
+                      Default Clásica
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        onSetWorldTheme({
+                          terrain: worldSettings.terrain,
+                          trees: worldSettings.trees,
+                          houses: 'mushroom',
+                        })
+                      }
+                      className={`rounded-lg px-2 py-2 text-xs font-extrabold transition ${
+                        worldSettings.houses === 'mushroom'
+                          ? 'bg-gradient-to-r from-rose-400 to-orange-400 text-slate-950 shadow-[0_0_12px_rgba(251,113,133,0.55)]'
+                          : 'bg-white/5 text-white/75 hover:bg-white/15'
+                      }`}
+                    >
+                      HongoFantasy
                     </button>
                   </div>
                 </div>
