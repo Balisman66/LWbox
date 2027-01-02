@@ -219,6 +219,12 @@ export function playSfx(name: string) {
       tone(240, 0, 0.14, 'sine', 0.045, 520)
       tone(520, 0.04, 0.18, 'triangle', 0.025, 190)
       break
+    case 'chat-send':
+      // Sonido tipo burbuja de envio iOS (swoosh + pop suave ascendente)
+      tone(420, 0, 0.09, 'sine', 0.11, 1120)
+      tone(880, 0.018, 0.075, 'sine', 0.055, 1740)
+      tone(1160, 0.042, 0.065, 'triangle', 0.028, 1520)
+      break
     default:
       break
   }

@@ -23,10 +23,15 @@ export const VALID_TERRAIN_THEMES: readonly TerrainTheme[] = ['default', 'organi
 export const VALID_TREES_THEMES: readonly TreesTheme[] = ['default', 'sakura']
 export const VALID_HOUSES_THEMES: readonly HousesTheme[] = ['default', 'mushroom']
 
+export const DEFAULT_CHAT_OPACITY = 0.62
+export const MIN_CHAT_OPACITY = 0.25
+export const MAX_CHAT_OPACITY = 0.98
+
 export interface WorldSettings {
   terrain: TerrainTheme
   trees: TreesTheme
   houses: HousesTheme
+  chatOpacity: number
   updatedBy?: string
   updatedAtMs?: number
 }
@@ -35,6 +40,7 @@ export const DEFAULT_WORLD_SETTINGS: WorldSettings = {
   terrain: 'default',
   trees: 'default',
   houses: 'default',
+  chatOpacity: DEFAULT_CHAT_OPACITY,
 }
 
 function sanitizeTerrain(raw: unknown): TerrainTheme {
@@ -47,6 +53,11 @@ function sanitizeTrees(raw: unknown): TreesTheme {
 
 function sanitizeHouses(raw: unknown): HousesTheme {
   return raw === 'mushroom' ? 'mushroom' : 'default'
+}
+
+export function sanitizeChatOpacity(raw: unknown): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return DEFAULT_CHAT_OPACITY
+  return Math.round(Math.min(MAX_CHAT_OPACITY, Math.max(MIN_CHAT_OPACITY, raw)) * 100) / 100
 }
 
 export function subscribeWorldSettings(
@@ -67,6 +78,7 @@ export function subscribeWorldSettings(
         terrain: sanitizeTerrain(d.terrain),
         trees: sanitizeTrees(d.trees),
         houses: sanitizeHouses(d.houses),
+        chatOpacity: sanitizeChatOpacity(d.chatOpacity),
         updatedBy: typeof d.updatedBy === 'string' ? d.updatedBy : undefined,
         updatedAtMs: ts?.toMillis ? ts.toMillis() : undefined,
       })
@@ -80,18 +92,20 @@ export function subscribeWorldSettings(
 
 export async function adminSaveWorldSettings(
   adminUser: User,
-  next: { terrain: TerrainTheme; trees: TreesTheme; houses: HousesTheme },
+  next: { terrain: TerrainTheme; trees: TreesTheme; houses: HousesTheme; chatOpacity?: number },
 ): Promise<void> {
   if (!isAdminUser(adminUser)) throw new Error('Admin access required.')
   const terrain = sanitizeTerrain(next.terrain)
   const trees = sanitizeTrees(next.trees)
   const houses = sanitizeHouses(next.houses)
+  const chatOpacity = sanitizeChatOpacity(next.chatOpacity)
   const ref = doc(db, WORLD_SETTINGS_COLLECTION, WORLD_SETTINGS_DOC_ID)
   try {
     await setDoc(ref, {
       terrain,
       trees,
       houses,
+      chatOpacity,
       updatedBy: adminUser.uid,
       updatedAt: serverTimestamp(),
     })

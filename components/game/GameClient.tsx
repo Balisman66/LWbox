@@ -200,6 +200,8 @@ export default function GameClient() {
   const [activeAlert, setActiveAlert] = useState<ServerAlertRecord | null>(null)
 
   const weatherRef = useRef<WeatherMode>('day')
+  const worldSettingsRef = useRef<WorldSettings>(DEFAULT_WORLD_SETTINGS)
+  worldSettingsRef.current = worldSettings
   const dropSeqRef = useRef(0)
 
   const pendingJoinUserRef = useRef<User | null>(null)
@@ -1833,6 +1835,7 @@ export default function GameClient() {
       const u = userRef.current
       if (!u || !isAdminUser(u)) return
       setAdminBusy(true)
+      const currentOpacity = worldSettingsRef.current.chatOpacity
       // Aplica con startTransition sin bloquear controles ni render, y persiste en Firestore para todos
       startTransition(() => {
         setWorldSettings((prev) =>
@@ -1844,7 +1847,7 @@ export default function GameClient() {
         )
       })
       try {
-        await adminSaveWorldSettings(u, next)
+        await adminSaveWorldSettings(u, { ...next, chatOpacity: currentOpacity })
         playSfx('win')
         const tLabel = next.terrain === 'organic' ? 'Orgánico Vivo' : 'Default'
         const trLabel = next.trees === 'sakura' ? 'Sakura Místico' : 'Default'
@@ -1867,6 +1870,30 @@ export default function GameClient() {
     },
     [],
   )
+
+  const handleAdminSaveChatOpacity = useCallback(async (opacity: number) => {
+    const u = userRef.current
+    if (!u || !isAdminUser(u)) return
+    const current = worldSettingsRef.current
+    setWorldSettings((prev) => ({ ...prev, chatOpacity: opacity }))
+    try {
+      await adminSaveWorldSettings(u, {
+        terrain: current.terrain,
+        trees: current.trees,
+        houses: current.houses,
+        chatOpacity: opacity,
+      })
+      setToast({
+        text: `Densidad del chat guardada: ${Math.round(opacity * 100)}%`,
+        id: ++toastId.current,
+      })
+    } catch {
+      setToast({
+        text: 'Vista local aplicada, pero faltan permisos/reglas en Firestore para guardar.',
+        id: ++toastId.current,
+      })
+    }
+  }, [])
 
   const handleToggleChat = useCallback(() => {
     startTransition(() => {
@@ -2215,6 +2242,8 @@ export default function GameClient() {
           isSignedIn={Boolean(user?.emailVerified)}
           isAdmin={verifiedAdmin}
           canUseCommands={verifiedAdmin || commandsEnabled}
+          chatOpacity={worldSettings.chatOpacity}
+          onSaveChatOpacity={verifiedAdmin ? handleAdminSaveChatOpacity : undefined}
           unreadCount={chatUnread}
           onSendMessage={handleSendChat}
           onDeleteMessage={(id) => void handleDeleteChat(id)}

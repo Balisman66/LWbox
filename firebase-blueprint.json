@@ -558,6 +558,15 @@
           "description": "Active forest trees theme.",
           "enum": ["default", "sakura"]
         },
+        "houses": {
+          "type": "string",
+          "description": "Active village houses theme.",
+          "enum": ["default", "mushroom"]
+        },
+        "chatOpacity": {
+          "type": "number",
+          "description": "Chat panel dark background opacity density (0.25 to 0.98) configured by the admin for all players."
+        },
         "updatedBy": {
           "type": "string",
           "description": "Firebase Auth UID of the verified admin who saved this theme.",
