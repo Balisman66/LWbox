@@ -9,6 +9,7 @@ import { WingsEtherealGear } from './WingsEtherealGear'
 import { BloodGlyphGear } from './BloodGlyphGear'
 import { RedHorns666Gear } from './RedHorns666Gear'
 import { RedHorns666V2Gear } from './RedHorns666V2Gear'
+import { CelestialHalo777Gear } from './CelestialHalo777Gear'
 import { BadBoyCigaretteGear } from './BadBoyCigaretteGear'
 
 // Shared primitive geometries (reused across local avatar, remote players, and shop preview)
@@ -579,6 +580,7 @@ export function HeadGear({
       {capId === 'cap-blood-glyph' && <BloodGlyphGear />}
       {capId === 'cap-red-horns-666' && <RedHorns666Gear />}
       {capId === 'cap-red-horns-666-v2' && <RedHorns666V2Gear />}
+      {capId === 'cap-celestial-halo-777' && <CelestialHalo777Gear />}
 
       {/* ---- MILITARY HELMETS ---- */}
       {helmetId === 'helmet-tactical-fast' && (

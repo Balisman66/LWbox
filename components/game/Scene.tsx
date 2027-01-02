@@ -14,6 +14,7 @@ import { Avatar, type AvatarHandle } from './Avatar'
 import { ClassicAvatar } from './ClassicAvatar'
 import { ClassicHouse, SpawnPad } from './ClassicScenery'
 import { BaseplateWall } from './BaseplateWall'
+import { WallGraffiti } from './WallGraffiti'
 import { ParkourStairs } from './ParkourStairs'
 import { MushroomHouses } from './MushroomHouses'
 import { Guest666 } from './Guest666'
@@ -21,7 +22,7 @@ import { LocalOverheadTag } from './OverheadTag'
 import { RemotePlayers } from './RemotePlayers'
 import { Trees } from './Trees'
 import { WorldEnvironment } from './WorldEnvironment'
-import type { HousesTheme, TerrainTheme, TreesTheme } from '@/lib/firebase/worldSettings'
+import type { GraffitiWallTheme, HousesTheme, TerrainTheme, TreesTheme } from '@/lib/firebase/worldSettings'
 import type { RemotePlayer } from '@/lib/firebase/presence'
 import { getShopItem, type EquippedGear } from '@/lib/shop/catalog'
 import { WeatherSystem, type WeatherMode } from './WeatherSystem'
@@ -59,6 +60,7 @@ interface Props {
   terrainTheme?: TerrainTheme
   treesTheme?: TreesTheme
   housesTheme?: HousesTheme
+  graffitiWallTheme?: GraffitiWallTheme
 }
 
 // Altura del punto de mira respecto al centro del jugador: la camara de Roblox sigue la cabeza, no el torso
@@ -199,6 +201,7 @@ export function Scene({
   terrainTheme = 'default',
   treesTheme = 'default',
   housesTheme = 'default',
+  graffitiWallTheme = 'default',
 }: Props) {
   const { camera, scene } = useThree()
   const meshes = useRef(new Map<number, THREE.Object3D>())
@@ -503,6 +506,7 @@ export function Scene({
         onCollect={(value) => onCollectRobuxDrop?.(value)}
       />
       <BaseplateWall />
+      <WallGraffiti active={graffitiWallTheme === 'deathcore'} />
       <ParkourStairs />
       <MushroomHouses active={housesTheme === 'mushroom'} />
       <Suspense fallback={null}>

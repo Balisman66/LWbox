@@ -18,10 +18,12 @@ export const WORLD_SETTINGS_DOC_ID = 'global'
 export type TerrainTheme = 'default' | 'organic'
 export type TreesTheme = 'default' | 'sakura'
 export type HousesTheme = 'default' | 'mushroom'
+export type GraffitiWallTheme = 'default' | 'deathcore'
 
 export const VALID_TERRAIN_THEMES: readonly TerrainTheme[] = ['default', 'organic']
 export const VALID_TREES_THEMES: readonly TreesTheme[] = ['default', 'sakura']
 export const VALID_HOUSES_THEMES: readonly HousesTheme[] = ['default', 'mushroom']
+export const VALID_GRAFFITI_WALL_THEMES: readonly GraffitiWallTheme[] = ['default', 'deathcore']
 
 export const DEFAULT_CHAT_OPACITY = 0.62
 export const MIN_CHAT_OPACITY = 0.25
@@ -31,6 +33,7 @@ export interface WorldSettings {
   terrain: TerrainTheme
   trees: TreesTheme
   houses: HousesTheme
+  graffitiWall: GraffitiWallTheme
   chatOpacity: number
   updatedBy?: string
   updatedAtMs?: number
@@ -40,6 +43,7 @@ export const DEFAULT_WORLD_SETTINGS: WorldSettings = {
   terrain: 'default',
   trees: 'default',
   houses: 'default',
+  graffitiWall: 'default',
   chatOpacity: DEFAULT_CHAT_OPACITY,
 }
 
@@ -53,6 +57,10 @@ function sanitizeTrees(raw: unknown): TreesTheme {
 
 function sanitizeHouses(raw: unknown): HousesTheme {
   return raw === 'mushroom' ? 'mushroom' : 'default'
+}
+
+function sanitizeGraffitiWall(raw: unknown): GraffitiWallTheme {
+  return raw === 'deathcore' ? 'deathcore' : 'default'
 }
 
 export function sanitizeChatOpacity(raw: unknown): number {
@@ -78,6 +86,7 @@ export function subscribeWorldSettings(
         terrain: sanitizeTerrain(d.terrain),
         trees: sanitizeTrees(d.trees),
         houses: sanitizeHouses(d.houses),
+        graffitiWall: sanitizeGraffitiWall(d.graffitiWall),
         chatOpacity: sanitizeChatOpacity(d.chatOpacity),
         updatedBy: typeof d.updatedBy === 'string' ? d.updatedBy : undefined,
         updatedAtMs: ts?.toMillis ? ts.toMillis() : undefined,
@@ -92,12 +101,19 @@ export function subscribeWorldSettings(
 
 export async function adminSaveWorldSettings(
   adminUser: User,
-  next: { terrain: TerrainTheme; trees: TreesTheme; houses: HousesTheme; chatOpacity?: number },
+  next: {
+    terrain: TerrainTheme
+    trees: TreesTheme
+    houses: HousesTheme
+    graffitiWall?: GraffitiWallTheme
+    chatOpacity?: number
+  },
 ): Promise<void> {
   if (!isAdminUser(adminUser)) throw new Error('Admin access required.')
   const terrain = sanitizeTerrain(next.terrain)
   const trees = sanitizeTrees(next.trees)
   const houses = sanitizeHouses(next.houses)
+  const graffitiWall = sanitizeGraffitiWall(next.graffitiWall)
   const chatOpacity = sanitizeChatOpacity(next.chatOpacity)
   const ref = doc(db, WORLD_SETTINGS_COLLECTION, WORLD_SETTINGS_DOC_ID)
   try {
@@ -105,6 +121,7 @@ export async function adminSaveWorldSettings(
       terrain,
       trees,
       houses,
+      graffitiWall,
       chatOpacity,
       updatedBy: adminUser.uid,
       updatedAt: serverTimestamp(),

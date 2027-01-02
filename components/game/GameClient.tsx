@@ -112,6 +112,7 @@ import {
   adminSaveWorldSettings,
   DEFAULT_WORLD_SETTINGS,
   subscribeWorldSettings,
+  type GraffitiWallTheme,
   type HousesTheme,
   type TerrainTheme,
   type TreesTheme,
@@ -1831,19 +1832,30 @@ export default function GameClient() {
   }, [])
 
   const handleAdminSetWorldTheme = useCallback(
-    async (next: { terrain: TerrainTheme; trees: TreesTheme; houses: HousesTheme }) => {
+    async (next: {
+      terrain: TerrainTheme
+      trees: TreesTheme
+      houses: HousesTheme
+      graffitiWall: GraffitiWallTheme
+    }) => {
       const u = userRef.current
       if (!u || !isAdminUser(u)) return
       setAdminBusy(true)
       const currentOpacity = worldSettingsRef.current.chatOpacity
-      // Aplica con startTransition sin bloquear controles ni render, y persiste en Firestore para todos
       startTransition(() => {
         setWorldSettings((prev) =>
           prev.terrain === next.terrain &&
           prev.trees === next.trees &&
-          prev.houses === next.houses
+          prev.houses === next.houses &&
+          prev.graffitiWall === next.graffitiWall
             ? prev
-            : { ...prev, terrain: next.terrain, trees: next.trees, houses: next.houses },
+            : {
+                ...prev,
+                terrain: next.terrain,
+                trees: next.trees,
+                houses: next.houses,
+                graffitiWall: next.graffitiWall,
+              },
         )
       })
       try {
@@ -1852,8 +1864,9 @@ export default function GameClient() {
         const tLabel = next.terrain === 'organic' ? 'Orgánico Vivo' : 'Default'
         const trLabel = next.trees === 'sakura' ? 'Sakura Místico' : 'Default'
         const hLabel = next.houses === 'mushroom' ? 'HongoFantasy' : 'Default'
+        const gLabel = next.graffitiWall === 'deathcore' ? 'Deathcore' : 'Limpio'
         setToast({
-          text: `Mundo guardado: Terreno ${tLabel} · Árboles ${trLabel} · Casas ${hLabel}`,
+          text: `Mundo guardado: Terreno ${tLabel} · Árboles ${trLabel} · Casas ${hLabel} · Muro ${gLabel}`,
           id: ++toastId.current,
         })
       } catch (err) {
@@ -1881,6 +1894,7 @@ export default function GameClient() {
         terrain: current.terrain,
         trees: current.trees,
         houses: current.houses,
+        graffitiWall: current.graffitiWall,
         chatOpacity: opacity,
       })
       setToast({
@@ -2209,6 +2223,7 @@ export default function GameClient() {
               terrainTheme={worldSettings.terrain}
               treesTheme={worldSettings.trees}
               housesTheme={worldSettings.houses}
+              graffitiWallTheme={worldSettings.graffitiWall}
             />
           </Canvas>
         </div>

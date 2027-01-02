@@ -35,6 +35,63 @@ function ItemArt({ item }: { item: ShopItem }) {
     )
   }
 
+  if (item.id === 'cap-celestial-halo-777') {
+    return (
+      <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[radial-gradient(circle_at_50%_45%,rgba(253,224,71,0.34),rgba(15,23,42,0)_72%)]">
+        <span className="pointer-events-none absolute top-1.5 text-center text-[15px] font-black tracking-widest text-[#fde047] drop-shadow-[0_0_9px_rgba(250,204,21,0.95)]">
+          777
+        </span>
+        <img
+          src="/assets/aistudio/halo_b5ae41ec.webp"
+          alt="Celestial Halo 777"
+          className="mt-4 h-[52%] w-[88%] object-contain drop-shadow-[0_0_12px_rgba(253,224,71,0.8)]"
+        />
+      </div>
+    )
+  }
+
+  if (item.category === 'shirts' && item.logoUrl) {
+    const isCover = item.logoStyle === 'cover'
+    return (
+      <div
+        className="relative flex h-full w-full items-center justify-center overflow-hidden"
+        style={{
+          background: `radial-gradient(circle at 50% 42%, ${c2}44, #0f172a00 72%)`,
+        }}
+      >
+        <svg viewBox="0 0 120 100" className="h-full w-full" aria-hidden>
+          <path
+            d="M36 20 L48 14 L72 14 L84 20 L104 35 L91 50 L80 42 L80 88 L40 88 L40 42 L29 50 L16 35 Z"
+            fill={c1}
+            stroke={c2}
+            strokeWidth="2.2"
+          />
+          <path
+            d="M48 14 Q60 22 72 14"
+            fill="none"
+            stroke="rgba(0,0,0,0.38)"
+            strokeWidth="2.5"
+          />
+        </svg>
+        <div
+          className={`pointer-events-none absolute left-1/2 top-[51%] flex -translate-x-1/2 -translate-y-1/2 items-center justify-center ${
+            isCover ? 'h-[36%] w-[31%] overflow-hidden rounded-[2px] border border-white/25 bg-black/50 shadow-sm' : 'h-[34%] w-[32%]'
+          }`}
+        >
+          <img
+            src={item.logoUrl}
+            alt={item.name}
+            loading="lazy"
+            decoding="async"
+            className={`${isCover ? 'h-full w-full object-cover' : 'max-h-full max-w-full object-contain'} ${
+              item.stripCheckerboard ? 'mix-blend-multiply' : ''
+            }`}
+          />
+        </div>
+      </div>
+    )
+  }
+
   return (
     <svg viewBox="0 0 120 100" className="h-full w-full" aria-hidden>
       <defs>

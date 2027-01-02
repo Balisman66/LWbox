@@ -7,6 +7,7 @@ import {
   Gift,
   Home,
   Mountain,
+  Paintbrush,
   RefreshCw,
   Shield,
   Skull,
@@ -19,7 +20,13 @@ import {
 } from 'lucide-react'
 import { SHOP_CATALOG, type ShopItem } from '@/lib/shop/catalog'
 import type { RemotePlayer } from '@/lib/firebase/presence'
-import type { HousesTheme, TerrainTheme, TreesTheme, WorldSettings } from '@/lib/firebase/worldSettings'
+import type {
+  GraffitiWallTheme,
+  HousesTheme,
+  TerrainTheme,
+  TreesTheme,
+  WorldSettings,
+} from '@/lib/firebase/worldSettings'
 import { VerifiedBadge } from './OverheadTag'
 
 export function AdminMenu({
@@ -55,7 +62,12 @@ export function AdminMenu({
   onToggleCommands: (target: RemotePlayer, enabled: boolean) => void
   onKillPlayer: (target: RemotePlayer) => void
   worldSettings: WorldSettings
-  onSetWorldTheme: (next: { terrain: TerrainTheme; trees: TreesTheme; houses: HousesTheme }) => void
+  onSetWorldTheme: (next: {
+    terrain: TerrainTheme
+    trees: TreesTheme
+    houses: HousesTheme
+    graffitiWall: GraffitiWallTheme
+  }) => void
 }) {
   // Merge live onlinePlayers over fetched directory so HP/zone/level stay fresh
   const mergedPlayers = useMemo(() => {
@@ -224,7 +236,7 @@ export function AdminMenu({
                 <div>
                   <h3 className="flex items-center gap-1.5 font-display text-sm font-extrabold text-pink-200">
                     <Sparkles className="h-4 w-4 text-pink-300" aria-hidden />
-                    Mundo Permanente (Terreno, Árboles &amp; Casas)
+                    Mundo Permanente (Terreno, Árboles, Casas &amp; Graffitis)
                   </h3>
                   <p className="mt-0.5 text-[11px] font-semibold text-white/65">
                     Guarda cambios globales en Firestore para todos los jugadores al instante o regresa al estilo default.
@@ -236,16 +248,24 @@ export function AdminMenu({
                     busy ||
                     (worldSettings.terrain === 'default' &&
                       worldSettings.trees === 'default' &&
-                      worldSettings.houses === 'default')
+                      worldSettings.houses === 'default' &&
+                      worldSettings.graffitiWall === 'default')
                   }
-                  onClick={() => onSetWorldTheme({ terrain: 'default', trees: 'default', houses: 'default' })}
+                  onClick={() =>
+                    onSetWorldTheme({
+                      terrain: 'default',
+                      trees: 'default',
+                      houses: 'default',
+                      graffitiWall: 'default',
+                    })
+                  }
                   className="rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-extrabold text-white/90 transition hover:bg-white/20 disabled:opacity-40"
                 >
                   Restaurar Default
                 </button>
               </div>
 
-              <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <div className="rounded-xl border border-white/10 bg-slate-950/55 p-2.5">
                   <p className="mb-2 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wide text-emerald-300">
                     <Mountain className="h-3.5 w-3.5" aria-hidden />
@@ -260,6 +280,7 @@ export function AdminMenu({
                           terrain: 'default',
                           trees: worldSettings.trees,
                           houses: worldSettings.houses,
+                          graffitiWall: worldSettings.graffitiWall,
                         })
                       }
                       className={`rounded-lg px-2 py-2 text-xs font-extrabold transition ${
@@ -278,6 +299,7 @@ export function AdminMenu({
                           terrain: 'organic',
                           trees: worldSettings.trees,
                           houses: worldSettings.houses,
+                          graffitiWall: worldSettings.graffitiWall,
                         })
                       }
                       className={`rounded-lg px-2 py-2 text-xs font-extrabold transition ${
@@ -305,6 +327,7 @@ export function AdminMenu({
                           terrain: worldSettings.terrain,
                           trees: 'default',
                           houses: worldSettings.houses,
+                          graffitiWall: worldSettings.graffitiWall,
                         })
                       }
                       className={`rounded-lg px-2 py-2 text-xs font-extrabold transition ${
@@ -323,6 +346,7 @@ export function AdminMenu({
                           terrain: worldSettings.terrain,
                           trees: 'sakura',
                           houses: worldSettings.houses,
+                          graffitiWall: worldSettings.graffitiWall,
                         })
                       }
                       className={`rounded-lg px-2 py-2 text-xs font-extrabold transition ${
@@ -350,6 +374,7 @@ export function AdminMenu({
                           terrain: worldSettings.terrain,
                           trees: worldSettings.trees,
                           houses: 'default',
+                          graffitiWall: worldSettings.graffitiWall,
                         })
                       }
                       className={`rounded-lg px-2 py-2 text-xs font-extrabold transition ${
@@ -368,6 +393,7 @@ export function AdminMenu({
                           terrain: worldSettings.terrain,
                           trees: worldSettings.trees,
                           houses: 'mushroom',
+                          graffitiWall: worldSettings.graffitiWall,
                         })
                       }
                       className={`rounded-lg px-2 py-2 text-xs font-extrabold transition ${
@@ -377,6 +403,53 @@ export function AdminMenu({
                       }`}
                     >
                       HongoFantasy
+                    </button>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-white/10 bg-slate-950/55 p-2.5">
+                  <p className="mb-2 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wide text-red-300">
+                    <Paintbrush className="h-3.5 w-3.5" aria-hidden />
+                    Muro Graffitis
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        onSetWorldTheme({
+                          terrain: worldSettings.terrain,
+                          trees: worldSettings.trees,
+                          houses: worldSettings.houses,
+                          graffitiWall: 'default',
+                        })
+                      }
+                      className={`rounded-lg px-2 py-2 text-xs font-extrabold transition ${
+                        worldSettings.graffitiWall === 'default'
+                          ? 'bg-stone-300 text-slate-950 shadow'
+                          : 'bg-white/5 text-white/75 hover:bg-white/15'
+                      }`}
+                    >
+                      Limpio
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        onSetWorldTheme({
+                          terrain: worldSettings.terrain,
+                          trees: worldSettings.trees,
+                          houses: worldSettings.houses,
+                          graffitiWall: 'deathcore',
+                        })
+                      }
+                      className={`rounded-lg px-2 py-2 text-xs font-extrabold transition ${
+                        worldSettings.graffitiWall === 'deathcore'
+                          ? 'bg-gradient-to-r from-red-500 to-rose-700 text-white shadow-[0_0_12px_rgba(239,68,68,0.55)]'
+                          : 'bg-white/5 text-white/75 hover:bg-white/15'
+                      }`}
+                    >
+                      Deathcore
                     </button>
                   </div>
                 </div>

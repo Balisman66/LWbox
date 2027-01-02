@@ -782,12 +782,13 @@ service cloud.firestore {
     // ---- Global World Environment Settings: /worldSettings/{settingsId} ----
     function isValidWorldSettings(data) {
       return data.keys().hasAll(['terrain', 'trees', 'updatedBy', 'updatedAt'])
-        && data.keys().hasOnly(['terrain', 'trees', 'houses', 'chatOpacity', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['terrain', 'trees', 'houses', 'graffitiWall', 'chatOpacity', 'updatedBy', 'updatedAt'])
         && data.terrain is string
         && data.terrain in ['default', 'organic']
         && data.trees is string
         && data.trees in ['default', 'sakura']
         && (!('houses' in data) || (data.houses is string && data.houses in ['default', 'mushroom']))
+        && (!('graffitiWall' in data) || (data.graffitiWall is string && data.graffitiWall in ['default', 'deathcore']))
         && (!('chatOpacity' in data) || isValidNumberRange(data.chatOpacity, 0.25, 0.98))
         && isValidId(data.updatedBy)
         && data.updatedBy == request.auth.uid
@@ -809,7 +810,7 @@ service cloud.firestore {
         && settingsId == 'global'
         && isValidWorldSettings(incoming())
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['terrain', 'trees', 'houses', 'chatOpacity', 'updatedBy', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['terrain', 'trees', 'houses', 'graffitiWall', 'chatOpacity', 'updatedBy', 'updatedAt']);
 
       allow delete: if false;
     }

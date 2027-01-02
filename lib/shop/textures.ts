@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { EMO } from '@/lib/game/emo'
+import { getShopItem, type ShopItem } from '@/lib/shop/catalog'
 
 // Procedural high-resolution UV textures for all 5 custom emo shirts & 3 emo pants.
 // Cached per item ID so local avatar, remote players, and 3D shop preview share textures cleanly.
@@ -483,10 +484,219 @@ function drawPantsPanel(id: string, isLower: boolean, seed: number): HTMLCanvasE
 
 const outfitCache = new Map<string, OutfitMaterialSet>()
 
+function isLightHex(hex: string): boolean {
+  const clean = hex.replace('#', '')
+  if (clean.length !== 6) return false
+  const r = parseInt(clean.slice(0, 2), 16)
+  const g = parseInt(clean.slice(2, 4), 16)
+  const b = parseInt(clean.slice(4, 6), 16)
+  return 0.299 * r + 0.587 * g + 0.114 * b > 165
+}
+
+/**
+ * Strips faint white/gray baked checkerboard remnants from black-ink transparent PNGs.
+ * Keeps dark/colored ink pixels 100% untouched.
+ */
+function drawLogoCleaned(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number,
+  stripCheckerboard: boolean,
+) {
+  if (!stripCheckerboard) {
+    ctx.drawImage(img, dx, dy, dw, dh)
+    return
+  }
+  const tw = Math.max(1, Math.round(dw))
+  const th = Math.max(1, Math.round(dh))
+  const [tmp, tctx] = makeCanvas(tw, th)
+  tctx.drawImage(img, 0, 0, tw, th)
+  try {
+    const id = tctx.getImageData(0, 0, tw, th)
+    const d = id.data
+    for (let i = 0; i < d.length; i += 4) {
+      const a = d[i + 3]
+      if (a < 8) continue
+      const r = d[i]
+      const g = d[i + 1]
+      const b = d[i + 2]
+      const mx = Math.max(r, g, b)
+      const mn = Math.min(r, g, b)
+      if (mx > 175 && mx - mn < 26) {
+        d[i + 3] = 0
+      }
+    }
+    tctx.putImageData(id, 0, 0)
+  } catch {
+    // Keep unmodified image if canvas read fails
+  }
+  ctx.drawImage(tmp, dx, dy, dw, dh)
+}
+
+function drawGraphicShirtBase(
+  g: CanvasRenderingContext2D,
+  item: ShopItem,
+  seed: number,
+  isBack: boolean,
+) {
+  const light = isLightHex(item.primaryColor)
+  drawFabricBase(g, 512, 512, item.primaryColor, seed, 12, true)
+  if (light) {
+    const col = g.createLinearGradient(0, 0, 0, 120)
+    col.addColorStop(0, 'rgba(0,0,0,0.22)')
+    col.addColorStop(1, 'rgba(0,0,0,0)')
+    g.fillStyle = col
+    g.beginPath()
+    g.ellipse(256, 20, 130, 74, 0, 0, Math.PI * 2)
+    g.fill()
+    g.strokeStyle = 'rgba(0,0,0,0.18)'
+    g.lineWidth = 5
+    g.beginPath()
+    g.ellipse(256, 20, 128, 70, 0, 0.1 * Math.PI, 0.9 * Math.PI)
+    g.stroke()
+  } else {
+    drawNeckline(g)
+  }
+  g.fillStyle = light ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.05)'
+  g.fillRect(0, 474, 512, 38)
+  g.strokeStyle = light ? 'rgba(0,0,0,0.16)' : 'rgba(255,255,255,0.12)'
+  g.lineWidth = 2
+  g.setLineDash([8, 6])
+  g.beginPath()
+  g.moveTo(0, 476)
+  g.lineTo(512, 476)
+  g.stroke()
+  g.setLineDash([])
+  if (isBack) {
+    g.strokeStyle = light ? 'rgba(0,0,0,0.10)' : 'rgba(255,255,255,0.08)'
+    g.lineWidth = 2
+    g.beginPath()
+    g.moveTo(0, 62)
+    g.lineTo(512, 62)
+    g.stroke()
+  }
+}
+
+function drawGraphicShirtSleeve(item: ShopItem, isLower: boolean): HTMLCanvasElement {
+  const [c, g] = makeCanvas(256, 256)
+  const light = isLightHex(item.primaryColor)
+  drawFabricBase(g, 256, 256, item.primaryColor, 820 + item.id.length, 6, true)
+  if (isLower) {
+    g.fillStyle = EMO.skin
+    g.fillRect(0, 0, 256, 256)
+    g.fillStyle = 'rgba(0,0,0,0.12)'
+    g.fillRect(0, 0, 256, 16)
+  } else {
+    g.fillStyle = light ? 'rgba(0,0,0,0.14)' : 'rgba(255,255,255,0.10)'
+    g.fillRect(0, 230, 256, 26)
+    g.strokeStyle = item.accentColor
+    g.globalAlpha = 0.45
+    g.lineWidth = 4
+    g.beginPath()
+    g.moveTo(0, 232)
+    g.lineTo(256, 232)
+    g.stroke()
+    g.globalAlpha = 1
+  }
+  return c
+}
+
+function buildLogoShirtMaterials(item: ShopItem): OutfitMaterialSet {
+  const [frontCanvas, frontCtx] = makeCanvas(512, 512)
+  const [backCanvas, backCtx] = makeCanvas(512, 512)
+  const seed = Array.from(item.id).reduce((acc, ch) => acc + ch.charCodeAt(0) * 13, 401)
+  drawGraphicShirtBase(frontCtx, item, seed, false)
+  drawGraphicShirtBase(backCtx, item, seed + 17, true)
+
+  const frontTex = toTex(frontCanvas)
+  const backTex = toTex(backCanvas)
+
+  const [sideCanvas, sideCtx] = makeCanvas(256, 512)
+  drawFabricBase(sideCtx, 256, 512, item.primaryColor, seed + 31, 7, true)
+  const side = clothMat(toTex(sideCanvas))
+  const plain = new THREE.MeshStandardMaterial({ color: item.primaryColor, roughness: 0.85 })
+  const sleeve = clothMat(toTex(drawGraphicShirtSleeve(item, false)))
+  const sleeveHand = clothMat(toTex(drawGraphicShirtSleeve(item, true)))
+  const handEnd = new THREE.MeshStandardMaterial({ color: EMO.skin, roughness: 0.6 })
+
+  if (item.logoUrl && typeof Image !== 'undefined') {
+    const img = new Image()
+    img.decoding = 'async'
+    img.onload = () => {
+      const iw = Math.max(1, img.naturalWidth || img.width)
+      const ih = Math.max(1, img.naturalHeight || img.height)
+      const aspect = iw / ih
+      const light = isLightHex(item.primaryColor)
+
+      if (item.logoStyle === 'cover') {
+        const box = 310
+        const w = aspect >= 1 ? box : box * aspect
+        const h = aspect >= 1 ? box / aspect : box
+        const fx = (512 - w) * 0.5
+        const fy = 248 - h * 0.5
+        frontCtx.fillStyle = light ? 'rgba(0,0,0,0.85)' : 'rgba(255,255,255,0.14)'
+        frontCtx.fillRect(fx - 6, fy - 6, w + 12, h + 12)
+        frontCtx.drawImage(img, fx, fy, w, h)
+        frontCtx.fillStyle = 'rgba(0,0,0,0.06)'
+        frontCtx.fillRect(fx, fy, w, h)
+
+        const bw = w * 0.52
+        const bh = h * 0.52
+        const bx = (512 - bw) * 0.5
+        const by = 188 - bh * 0.5
+        backCtx.fillStyle = light ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.12)'
+        backCtx.fillRect(bx - 4, by - 4, bw + 8, bh + 8)
+        backCtx.drawImage(img, bx, by, bw, bh)
+      } else {
+        const maxW = 420
+        const maxH = 290
+        let w = maxW
+        let h = w / aspect
+        if (h > maxH) {
+          h = maxH
+          w = h * aspect
+        }
+        const fx = (512 - w) * 0.5
+        const fy = 240 - h * 0.5
+        drawLogoCleaned(frontCtx, img, fx, fy, w, h, Boolean(item.stripCheckerboard))
+
+        const bw = w * 0.62
+        const bh = h * 0.62
+        const bx = (512 - bw) * 0.5
+        const by = 178 - bh * 0.5
+        backCtx.save()
+        backCtx.globalAlpha = 0.88
+        drawLogoCleaned(backCtx, img, bx, by, bw, bh, Boolean(item.stripCheckerboard))
+        backCtx.restore()
+      }
+
+      frontTex.needsUpdate = true
+      backTex.needsUpdate = true
+    }
+    img.src = item.logoUrl
+  }
+
+  return {
+    torso: [side, side, plain, plain, clothMat(frontTex), clothMat(backTex)],
+    armU: [sleeve, sleeve, plain, plain, sleeve, sleeve],
+    armL: [sleeveHand, sleeveHand, plain, handEnd, sleeveHand, sleeveHand],
+  }
+}
+
 export function getShirtMaterials(shirtId: string | undefined): Pick<OutfitMaterialSet, 'torso' | 'armU' | 'armL'> | null {
   if (!shirtId) return null
   const cached = outfitCache.get(shirtId)
   if (cached) return cached
+
+  const catalogItem = getShopItem(shirtId)
+  if (catalogItem?.logoUrl) {
+    const logoSet = buildLogoShirtMaterials(catalogItem)
+    outfitCache.set(shirtId, logoSet)
+    return logoSet
+  }
 
   const bg =
     shirtId === 'shirt-broken-heart'

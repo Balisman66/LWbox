@@ -563,6 +563,11 @@
           "description": "Active village houses theme.",
           "enum": ["default", "mushroom"]
         },
+        "graffitiWall": {
+          "type": "string",
+          "description": "Active perimeter brick wall graffiti theme.",
+          "enum": ["default", "deathcore"]
+        },
         "chatOpacity": {
           "type": "number",
           "description": "Chat panel dark background opacity density (0.25 to 0.98) configured by the admin for all players."

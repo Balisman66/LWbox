@@ -152,15 +152,28 @@ function rand(seed: number): number {
   return x - Math.floor(x)
 }
 
+function wrapAround(coord: number, center: number, span: number): number {
+  const half = span * 0.5
+  let d = (coord - center) % span
+  if (d > half) d -= span
+  else if (d < -half) d += span
+  return center + d
+}
+
+const RAIN_SPAN = 96
+const RAIN_HEIGHT = 64
+const SNOW_SPAN = 96
+const SNOW_HEIGHT = 58
+
 function RainEffect({ engine, active }: { engine: GameEngine; active: boolean }) {
   const meshRef = useRef<THREE.InstancedMesh>(null)
   const drops = useMemo(() => {
-    const arr: { ox: number; y: number; oz: number; speed: number; len: number }[] = []
+    const arr: { x: number; y: number; z: number; speed: number; len: number }[] = []
     for (let i = 0; i < RAIN_COUNT; i++) {
       arr.push({
-        ox: (rand(i * 3.1 + 1) - 0.5) * 92,
-        y: rand(i * 7.3 + 2) * 56,
-        oz: (rand(i * 11.7 + 3) - 0.5) * 92,
+        x: rand(i * 3.1 + 1) * RAIN_SPAN,
+        y: rand(i * 7.3 + 2) * RAIN_HEIGHT,
+        z: rand(i * 11.7 + 3) * RAIN_SPAN,
         speed: 62 + rand(i * 5.9 + 4) * 30,
         len: 2.1 + rand(i * 2.3 + 5) * 1.9,
       })
@@ -205,13 +218,16 @@ function RainEffect({ engine, active }: { engine: GameEngine; active: boolean })
     const px = engine.pos.x
     const py = engine.pos.y
     const pz = engine.pos.z
-    const baseY = Math.max(-4, py - 10)
+    const centerY = Math.max(24, py + 14)
 
     for (let i = 0; i < RAIN_COUNT; i++) {
       const d = drops[i]
       d.y -= d.speed * dt
-      if (d.y < -8) d.y += 64
-      dummy.position.set(px + d.ox, baseY + d.y, pz + d.oz)
+      if (d.y < 0) d.y += RAIN_HEIGHT
+      const wx = wrapAround(d.x, px, RAIN_SPAN)
+      const wz = wrapAround(d.z, pz, RAIN_SPAN)
+      const wy = wrapAround(d.y, centerY, RAIN_HEIGHT)
+      dummy.position.set(wx, wy, wz)
       dummy.rotation.set(0.08, 0, 0.1)
       dummy.scale.set(1, d.len, 1)
       dummy.updateMatrix()
@@ -227,9 +243,9 @@ function SnowEffect({ engine, active }: { engine: GameEngine; active: boolean })
   const meshRef = useRef<THREE.InstancedMesh>(null)
   const flakes = useMemo(() => {
     const arr: {
-      ox: number
+      x: number
       y: number
-      oz: number
+      z: number
       speed: number
       size: number
       phase: number
@@ -237,9 +253,9 @@ function SnowEffect({ engine, active }: { engine: GameEngine; active: boolean })
     }[] = []
     for (let i = 0; i < SNOW_COUNT; i++) {
       arr.push({
-        ox: (rand(i * 4.3 + 11) - 0.5) * 90,
-        y: rand(i * 8.1 + 12) * 52,
-        oz: (rand(i * 12.9 + 13) - 0.5) * 90,
+        x: rand(i * 4.3 + 11) * SNOW_SPAN,
+        y: rand(i * 8.1 + 12) * SNOW_HEIGHT,
+        z: rand(i * 12.9 + 13) * SNOW_SPAN,
         speed: 4.5 + rand(i * 6.7 + 14) * 5.2,
         size: 0.18 + rand(i * 3.7 + 15) * 0.24,
         phase: rand(i * 9.5 + 16) * Math.PI * 2,
@@ -287,15 +303,18 @@ function SnowEffect({ engine, active }: { engine: GameEngine; active: boolean })
     const py = engine.pos.y
     const pz = engine.pos.z
     const clock = engine.clock
-    const baseY = Math.max(-4, py - 8)
+    const centerY = Math.max(22, py + 12)
 
     for (let i = 0; i < SNOW_COUNT; i++) {
       const f = flakes[i]
       f.y -= f.speed * dt
-      if (f.y < -6) f.y += 58
-      const wx = Math.sin(clock * 1.15 + f.phase) * f.sway
-      const wz = Math.cos(clock * 0.85 + f.phase * 1.3) * f.sway
-      dummy.position.set(px + f.ox + wx, baseY + f.y, pz + f.oz + wz)
+      if (f.y < 0) f.y += SNOW_HEIGHT
+      const swayX = Math.sin(clock * 1.15 + f.phase) * f.sway
+      const swayZ = Math.cos(clock * 0.85 + f.phase * 1.3) * f.sway
+      const wx = wrapAround(f.x + swayX, px, SNOW_SPAN)
+      const wz = wrapAround(f.z + swayZ, pz, SNOW_SPAN)
+      const wy = wrapAround(f.y, centerY, SNOW_HEIGHT)
+      dummy.position.set(wx, wy, wz)
       dummy.rotation.set(clock * 0.7 + f.phase, clock * 0.9, 0)
       dummy.scale.setScalar(f.size)
       dummy.updateMatrix()
@@ -307,9 +326,8 @@ function SnowEffect({ engine, active }: { engine: GameEngine; active: boolean })
   return <instancedMesh ref={meshRef} args={[geo, mat, SNOW_COUNT]} frustumCulled={false} visible={active} />
 }
 
-function NightSky({ engine, active }: { engine: GameEngine; active: boolean }) {
+function NightSky({ active }: { active: boolean }) {
   const { gl } = useThree()
-  const groupRef = useRef<THREE.Group>(null)
   const starsMatRef = useRef<THREE.PointsMaterial>(null)
   const [moonTex, setMoonTex] = useState<[THREE.Texture, THREE.Texture] | null>(null)
 
@@ -330,7 +348,7 @@ function NightSky({ engine, active }: { engine: GameEngine; active: boolean }) {
     for (let i = 0; i < STAR_COUNT; i++) {
       const theta = rand(i * 5.1 + 21) * Math.PI * 2
       const phi = Math.acos(0.12 + rand(i * 7.9 + 22) * 0.88)
-      const r = 210 + rand(i * 3.3 + 23) * 80
+      const r = 340 + rand(i * 3.3 + 23) * 120
       positions[i * 3 + 0] = r * Math.sin(phi) * Math.cos(theta)
       positions[i * 3 + 1] = r * Math.cos(phi)
       positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta)
@@ -376,7 +394,7 @@ function NightSky({ engine, active }: { engine: GameEngine; active: boolean }) {
       fog: false,
     })
 
-    const geo = new THREE.SphereGeometry(17.5, 48, 48)
+    const geo = new THREE.SphereGeometry(22.5, 48, 48)
     return { mat, haloTex, haloMat, geo }
   }, [moonTex])
 
@@ -398,11 +416,12 @@ function NightSky({ engine, active }: { engine: GameEngine; active: boolean }) {
       warmHalo.scale.set(4, 4, 1)
       const warmStarsMat = new THREE.PointsMaterial({
         color: '#e2eeff',
-        size: 2.2,
+        size: 2.8,
         sizeAttenuation: true,
         transparent: true,
         opacity: 0.9,
         depthWrite: false,
+        fog: false,
       })
       const warmStars = new THREE.Points(starsGeo, warmStarsMat)
       gpuWarmObjects(gl, [warmMoon, warmHalo, warmStars], [albedo, bump, moonAssets.haloTex])
@@ -419,40 +438,37 @@ function NightSky({ engine, active }: { engine: GameEngine; active: boolean }) {
 
   useFrame((state) => {
     if (!active) return
-    if (groupRef.current) {
-      groupRef.current.position.set(engine.pos.x, Math.max(0, engine.pos.y * 0.15), engine.pos.z)
-    }
     if (starsMatRef.current) {
       starsMatRef.current.opacity = 0.78 + Math.sin(state.clock.elapsedTime * 1.8) * 0.18
     }
   })
 
   return (
-    <group ref={groupRef} visible={active}>
+    <group visible={active}>
       <points geometry={starsGeo} frustumCulled={false}>
         <pointsMaterial
           ref={starsMatRef}
           color="#e2eeff"
-          size={2.2}
+          size={2.8}
           sizeAttenuation
           transparent
           opacity={0.9}
           depthWrite={false}
+          fog={false}
         />
       </points>
-      {/* Luna hiperrealista con textura real NASA LROC + relieve de crateres + corona atmosferica */}
+      {/* Luna hiperrealista fija en el cielo mundial (NASA LROC + relieve de crateres + corona atmosferica) */}
       {moonAssets && (
-        <group position={[-95, 132, -165]}>
+        <group position={[-135, 165, -210]}>
           <mesh geometry={moonAssets.geo} material={moonAssets.mat} rotation={[0.12, -1.42, 0.08]} />
-          <sprite material={moonAssets.haloMat} scale={[68, 68, 1]} />
+          <sprite material={moonAssets.haloMat} scale={[88, 88, 1]} />
         </group>
       )}
     </group>
   )
 }
 
-function MatrixRainEffect({ engine, active }: { engine: GameEngine; active: boolean }) {
-  const groupRef = useRef<THREE.Group>(null)
+function MatrixRainEffect({ active }: { active: boolean }) {
   const accumRef = useRef(0)
 
   const state = useMemo(() => {
@@ -529,9 +545,18 @@ function MatrixRainEffect({ engine, active }: { engine: GameEngine; active: bool
       fog: false,
     })
 
-    const cylNear = new THREE.CylinderGeometry(24, 24, 72, 24, 1, true)
-    const cylMid = new THREE.CylinderGeometry(52, 52, 108, 28, 1, true)
-    const cylFar = new THREE.CylinderGeometry(108, 108, 165, 32, 1, true)
+    const scaleUv = (g: THREE.CylinderGeometry, rx: number, ry: number) => {
+      const uv = g.attributes.uv
+      for (let i = 0; i < uv.count; i++) {
+        uv.setXY(i, uv.getX(i) * rx, uv.getY(i) * ry)
+      }
+      uv.needsUpdate = true
+      return g
+    }
+
+    const cylNear = scaleUv(new THREE.CylinderGeometry(52, 52, 140, 28, 1, true), 2, 2)
+    const cylMid = scaleUv(new THREE.CylinderGeometry(112, 112, 170, 32, 1, true), 4, 2)
+    const cylFar = scaleUv(new THREE.CylinderGeometry(190, 190, 210, 36, 1, true), 7, 3)
 
     return {
       size,
@@ -589,9 +614,9 @@ function MatrixRainEffect({ engine, active }: { engine: GameEngine; active: bool
         const wNear = new THREE.Mesh(state.cylNear, state.matNear)
         const wMid = new THREE.Mesh(state.cylMid, state.matMid)
         const wFar = new THREE.Mesh(state.cylFar, state.matFar)
-        wNear.scale.setScalar(0.08)
-        wMid.scale.setScalar(0.05)
-        wFar.scale.setScalar(0.03)
+        wNear.scale.setScalar(0.04)
+        wMid.scale.setScalar(0.025)
+        wFar.scale.setScalar(0.015)
         gpuWarmObjects(gl, [wNear, wMid, wFar], [state.texture])
       }
       if (remaining > 0) rafId = window.requestAnimationFrame(warmChunk)
@@ -613,9 +638,6 @@ function MatrixRainEffect({ engine, active }: { engine: GameEngine; active: bool
   useFrame((_, rawDt) => {
     if (!active) return
     const dt = Math.min(rawDt, 0.05)
-    if (groupRef.current) {
-      groupRef.current.position.set(engine.pos.x, engine.pos.y + 12, engine.pos.z)
-    }
 
     accumRef.current += dt
     if (accumRef.current < 0.066) return
@@ -664,10 +686,22 @@ function MatrixRainEffect({ engine, active }: { engine: GameEngine; active: bool
   })
 
   return (
-    <group ref={groupRef} visible={active}>
-      <mesh geometry={state.cylNear} material={state.matNear} frustumCulled={false} />
-      <mesh geometry={state.cylMid} material={state.matMid} rotation={[0, 1.1, 0]} frustumCulled={false} />
-      <mesh geometry={state.cylFar} material={state.matFar} rotation={[0, 2.3, 0]} frustumCulled={false} />
+    <group visible={active}>
+      <mesh geometry={state.cylNear} material={state.matNear} position={[0, 58, 38]} frustumCulled={false} />
+      <mesh
+        geometry={state.cylMid}
+        material={state.matMid}
+        position={[0, 70, 66]}
+        rotation={[0, 1.1, 0]}
+        frustumCulled={false}
+      />
+      <mesh
+        geometry={state.cylFar}
+        material={state.matFar}
+        position={[0, 82, 42]}
+        rotation={[0, 2.3, 0]}
+        frustumCulled={false}
+      />
     </group>
   )
 }
@@ -844,8 +878,8 @@ export function WeatherSystem({
     <>
       {seenModes.rain && <RainEffect engine={engine} active={mode === 'rain'} />}
       {seenModes.snow && <SnowEffect engine={engine} active={mode === 'snow'} />}
-      {seenModes.matrix && <MatrixRainEffect engine={engine} active={mode === 'matrix'} />}
-      {seenModes.night && <NightSky engine={engine} active={mode === 'night'} />}
+      {seenModes.matrix && <MatrixRainEffect active={mode === 'matrix'} />}
+      {seenModes.night && <NightSky active={mode === 'night'} />}
     </>
   )
 }
